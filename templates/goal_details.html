@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "goal_components.html" import money, status_label, progress, figures, activity_list, action_links %}
+{% block title %}{{ item.name }} · Spendly{% endblock %}
+{% block page_title %}Goal details{% endblock %}
+{% block breadcrumb %}<a href="{{ url_for('goals.goals', **query_args) }}">Goals</a>{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/goals.css') }}">{% endblock %}
+{% block content %}
+<div class="savings-page savings-narrow">
+    <a class="savings-back" href="{{ url_for('goals.goals', **query_args) }}">← Back to goals</a>
+    <section class="savings-card">
+        <div class="savings-card-heading">
+            <div><p class="savings-muted">{{ item.category }}</p><h2>{{ item.name }}</h2></div>
+            <span class="savings-status" data-status="{{ item.effective_status }}">{{ status_label(item.effective_status) }}</span>
+        </div>
+        {{ figures(item) }}
+        {{ progress(item) }}
+        <div class="savings-details-notes">
+            <p {% if item.overdue %}class="savings-overdue"{% endif %}>{{ "Overdue since" if item.overdue else "Deadline" }} <time datetime="{{ item.deadline }}">{{ item.deadline }}</time></p>
+            {% if item.monthly is not none %}<p>Required monthly savings <strong>{{ money(item.monthly) }}</strong></p>{% endif %}
+            {% if item.created_at %}<p>Created <time datetime="{{ item.created_at[:10] }}">{{ item.created_at[:10] }}</time></p>{% endif %}
+        </div>
+        {{ action_links(item, query_args) }}
+    </section>
+    <section class="savings-panel">
+        <h2>Activity history</h2>
+        {{ activity_list(activity) }}
+    </section>
+</div>
+{% endblock %}

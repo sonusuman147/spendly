@@ -1,321 +1,267 @@
-import sqlite3
-from flask import (
-    render_template,
-    request,
-    session,
-    flash,
-    redirect,
-    url_for,
-    abort,
-)
-from database.db import (
-    get_goal_data as db_get_goal_data,
-    get_user_goals as db_get_user_goals,
-    get_goal_by_id as db_get_goal_by_id,
-    create_goal as db_create_goal,
-    update_goal as db_update_goal,
-    delete_goal as db_delete_goal,
-    add_goal_funds as db_add_goal_funds,
-    GOAL_STATUSES,
-    GOAL_CATEGORY_NAMES,
-    GOAL_CATEGORY_ICONS,
-    GOAL_CATEGORY_COLORS,
-    GOAL_SORT_OPTIONS,
-)
 import csv
 import io
-from datetime import datetime as dt_datetime
-from .access import login_required
-from flask import Blueprint
+import sqlite3
+from datetime import date
+from decimal import Decimal, InvalidOperation
 
+from flask import Blueprint, Response, abort, flash, redirect, render_template, request, session, url_for
+
+from database.db import (
+    GOAL_CATEGORY_NAMES, GOAL_SORT_OPTIONS, GOAL_STATUSES,
+    add_goal_funds, adjust_goal_target, create_goal, delete_goal, get_goal_by_id,
+    get_goal_data, get_user_goals, set_goal_paused, update_goal,
+)
+from database.goal_history import goal_history
+
+from .access import login_required
 
 bp = Blueprint("goals", __name__)
+SORT_LABELS = {
+    "progress-desc": "Most progress", "progress-asc": "Least progress",
+    "deadline-asc": "Earliest deadline", "deadline-desc": "Latest deadline",
+    "target-desc": "Highest target", "target-asc": "Lowest target", "name-asc": "Name A–Z",
+}
+ACTION_LABELS = {
+    "create": "Create Goal", "edit": "Edit goal", "funds": "Add Funds",
+    "target": "Adjust Target", "delete": "Delete goal", "pause": "Pause goal",
+    "resume": "Resume goal",
+}
 
 
-def _parse_goal_filters():
-    """Parse and validate the GET filter parameters for the Goals page.
-
-    Returns a dict with:
-      - status: str (must be in GOAL_STATUSES, else "")
-      - category: str (must be a known goal category, else "")
-      - sort: str (must be in GOAL_SORT_OPTIONS, else "progress-desc")
-    """
+def filters():
     status = request.args.get("status", "").strip()
-    if status not in GOAL_STATUSES:
-        status = ""
-
     category = request.args.get("category", "").strip()
-    if category and category not in GOAL_CATEGORY_NAMES:
-        category = ""
-
-    sort = request.args.get("sort", "progress-desc").strip()
-    if sort not in GOAL_SORT_OPTIONS:
-        sort = "progress-desc"
-
-    return {"status": status, "category": category, "sort": sort}
+    sort = request.args.get("sort", "").strip()
+    return {
+        "status": status if status in GOAL_STATUSES else "",
+        "category": category if category in GOAL_CATEGORY_NAMES else "",
+        "sort": sort if sort in GOAL_SORT_OPTIONS else "progress-desc",
+    }
 
 
-def _goal_query_args(filters):
-    """Build a dict of query params to preserve goal filter state."""
-    args = {}
-    if filters["status"]:
-        args["status"] = filters["status"]
-    if filters["category"]:
-        args["category"] = filters["category"]
-    if filters["sort"] != "progress-desc":
-        args["sort"] = filters["sort"]
-    return args
+def filter_query():
+    return {key: value for key, value in filters().items() if value and value != "progress-desc"}
 
 
-def _validate_goal_form():
-    """Validate the goal create/edit form fields.
+def goals_url():
+    return url_for("goals.goals", **filter_query())
 
-    Returns (data_dict, error_message). data_dict is None on error.
-    """
+
+def get_owned_goal(goal_id):
+    goal = get_goal_by_id(goal_id, session["user_id"])
+    if goal is None:
+        abort(404)
+    return goal
+
+
+def money_value(field, *, allow_zero=False):
+    raw = request.form.get(field, "").strip()
+    try:
+        if len(raw) > 32:
+            raise ValueError
+        value = Decimal(raw)
+        if not value.is_finite() or not 0 <= value <= 1_000_000_000:
+            raise ValueError
+        if value != value.quantize(Decimal(".01")) or (not allow_zero and value == 0):
+            raise ValueError
+        return float(value)
+    except (ValueError, InvalidOperation):
+        subject = {"target_amount": "Target amount", "saved_amount": "Saved amount"}.get(field, "Amount")
+        kind = "non-negative" if allow_zero else "positive"
+        raise ValueError(f"{subject} must be a {kind} number up to ₹1 billion with up to two decimal places.") from None
+
+
+def goal_fields(editing=False):
     name = request.form.get("name", "").strip()
     category = request.form.get("category", "").strip()
-    target_raw = request.form.get("target_amount", "").strip()
-    saved_raw = request.form.get("saved_amount", "").strip()
-    deadline = request.form.get("deadline", "").strip()
-    status = request.form.get("status", "on-track").strip()
-
     if not name:
-        return None, "Goal name is required."
+        raise ValueError("Goal name is required.")
     if len(name) > 100:
-        return None, "Goal name must be 100 characters or less."
+        raise ValueError("Goal name must be 100 characters or less.")
     if category not in GOAL_CATEGORY_NAMES:
-        return None, "Please select a valid category."
-    if status not in GOAL_STATUSES:
-        status = "on-track"
-
+        raise ValueError("Please select a valid category.")
+    target = money_value("target_amount")
+    raw_saved = request.form.get("saved_amount", "").strip()
+    saved = money_value("saved_amount", allow_zero=True) if raw_saved else None if editing else 0.0
+    if saved is not None and saved > target:
+        raise ValueError("Saved amount cannot exceed the target amount.")
     try:
-        target = float(target_raw)
-        if target <= 0:
-            raise ValueError
-    except (ValueError, TypeError):
-        return None, "Target amount must be a positive number."
-
-    try:
-        saved = float(saved_raw) if saved_raw else 0.0
-        if saved < 0:
-            raise ValueError
-    except (ValueError, TypeError):
-        return None, "Saved amount must be a non-negative number."
-
-    if saved > target:
-        return None, "Saved amount cannot exceed the target amount."
-
-    if not deadline:
-        return None, "Deadline is required."
-    try:
-        dt_datetime.strptime(deadline, "%Y-%m-%d")
+        deadline = date.fromisoformat(request.form.get("deadline", "")).isoformat()
     except ValueError:
-        return None, "Deadline must be a valid date (YYYY-MM-DD)."
-
-    return {
-        "name": name,
-        "category": category,
-        "target_amount": target,
-        "saved_amount": saved,
-        "deadline": deadline,
-        "status": status,
-    }, None
+        raise ValueError("Deadline must be a valid date (YYYY-MM-DD).") from None
+    status = request.form.get("status")
+    if status not in GOAL_STATUSES:
+        status = None if editing else "on-track"
+    if status == "completed" and (saved is None or saved < target):
+        status = "on-track"
+    return name, category, target, saved, deadline, status
 
 
-@bp.route("/goals")
+@bp.get("/goals")
 def goals():
-    """Render the Goals dashboard with database-backed data.
-
-    Supports optional status, category, and sort filters via GET query
-    parameters. Returns goal cards, summary stats, insights, quick actions,
-    and recent activity — all computed from the user's real goal rows.
-    """
-    redirect_resp = login_required()
-    if redirect_resp:
-        return redirect_resp
-
-    user_id = session["user_id"]
-    filters = _parse_goal_filters()
-
-    goal_data = db_get_goal_data(
-        user_id,
-        status=filters["status"] or None,
-        category=filters["category"] or None,
-        sort=filters["sort"],
-    )
-
+    if response := login_required():
+        return response
+    current = filters()
     return render_template(
         "goals.html",
-        goal=goal_data,
+        goal=get_goal_data(session["user_id"], **current),
         goal_categories=GOAL_CATEGORY_NAMES,
-        goal_statuses=list(GOAL_STATUSES),
-        goal_icons=GOAL_CATEGORY_ICONS,
-        goal_colors=GOAL_CATEGORY_COLORS,
-        goal_sort_options=list(GOAL_SORT_OPTIONS.keys()),
-        filters=filters,
-        query_args=_goal_query_args(filters),
+        goal_statuses=GOAL_STATUSES,
+        sort_labels=SORT_LABELS,
+        filters=current,
+        query_args=filter_query(),
     )
 
 
-@bp.route("/goals/add", methods=["POST"])
+@bp.get("/goals/<int:goal_id>")
+def goal_details(goal_id):
+    if response := login_required():
+        return response
+    return render_template(
+        "goal_details.html", item=get_owned_goal(goal_id),
+        activity=goal_history(session["user_id"], goal_id, limit=30), query_args=filter_query(),
+    )
+
+
+def management_page(operation, item=None, error=None):
+    return render_template(
+        "goal_manage.html", operation=operation, title=ACTION_LABELS[operation], item=item,
+        categories=GOAL_CATEGORY_NAMES, query_args=filter_query(), error=error,
+        values=request.form if error else {},
+    )
+
+
+@bp.get("/goals/manage/<operation>")
+@bp.get("/goals/<int:goal_id>/manage/<operation>")
+def manage_goal(operation, goal_id=None):
+    if response := login_required():
+        return response
+    if operation not in ACTION_LABELS:
+        abort(404)
+    if operation == "create" and goal_id is None:
+        return management_page(operation)
+    if goal_id is not None and operation != "create":
+        return management_page(operation, get_owned_goal(goal_id))
+    if operation not in {"funds", "target"}:
+        abort(404)
+
+    selected = request.args.get("goal_id")
+    if selected:
+        if not selected.isascii() or not selected.isdigit() or len(selected) > 18:
+            abort(404)
+        return redirect(url_for("goals.manage_goal", goal_id=int(selected), operation=operation, **filter_query()))
+    candidates = get_user_goals(session["user_id"], sort="name-asc")
+    if operation == "funds":
+        candidates = [goal for goal in candidates if goal["effective_status"] not in {"paused", "completed"}]
+    return render_template(
+        "goal_manage.html", operation=operation, title=ACTION_LABELS[operation],
+        candidates=candidates, query_args=filter_query(),
+    )
+
+
+def invalid_change(operation, error, item=None):
+    if request.form.get("manage") == "1":
+        return management_page(operation, item, str(error)), 422
+    flash(str(error), "error")
+    return redirect(goals_url())
+
+
+@bp.post("/goals/add")
 def add_goal():
-    """Create a new goal for the logged-in user.
-
-    Validates all form fields, creates the goal row, and redirects back to
-    /goals preserving the active filter state.
-    """
-    redirect_resp = login_required()
-    if redirect_resp:
-        return redirect_resp
-
-    data, error = _validate_goal_form()
-    if error:
-        flash(error, "error")
-        return redirect(url_for("goals.goals", **_goal_query_args(_parse_goal_filters())))
-
+    if response := login_required():
+        return response
     try:
-        db_create_goal(
-            session["user_id"],
-            data["name"],
-            data["category"],
-            data["target_amount"],
-            data["saved_amount"],
-            data["deadline"],
-            data["status"],
-        )
+        fields = goal_fields()
+        create_goal(session["user_id"], *fields)
+    except ValueError as error:
+        return invalid_change("create", error)
     except sqlite3.IntegrityError:
-        flash("Could not save the goal — please try again.", "error")
-        return redirect(url_for("goals.goals", **_goal_query_args(_parse_goal_filters())))
-
-    flash(f"Goal '{data['name']}' created successfully!", "success")
-    return redirect(url_for("goals.goals", **_goal_query_args(_parse_goal_filters())))
+        return invalid_change("create", "Could not save the goal. Please try again.")
+    flash(f"Goal '{fields[0]}' created.", "success")
+    return redirect(goals_url())
 
 
-@bp.route("/goals/<int:goal_id>/edit", methods=["POST"])
+@bp.post("/goals/<int:goal_id>/edit")
 def edit_goal(goal_id):
-    """Update an existing goal (ownership enforced).
-
-    Validates all form fields. Returns 404 if the goal does not exist,
-    403 if it belongs to another user.
-    """
-    redirect_resp = login_required()
-    if redirect_resp:
-        return redirect_resp
-
-    goal = db_get_goal_by_id(goal_id, session["user_id"])
-    if goal is None:
-        abort(404)
-
-    data, error = _validate_goal_form()
-    if error:
-        flash(error, "error")
-        return redirect(url_for("goals.goals", **_goal_query_args(_parse_goal_filters())))
-
-    updated = db_update_goal(
-        goal_id,
-        session["user_id"],
-        data["name"],
-        data["category"],
-        data["target_amount"],
-        data["saved_amount"],
-        data["deadline"],
-        data["status"],
-    )
-    if not updated:
-        abort(403)
-
-    flash(f"Goal '{data['name']}' updated successfully!", "success")
-    return redirect(url_for("goals.goals", **_goal_query_args(_parse_goal_filters())))
-
-
-@bp.route("/goals/<int:goal_id>/delete", methods=["POST"])
-def delete_goal_view(goal_id):
-    """Delete a goal (ownership enforced).
-
-    Returns 404 if the goal does not exist, 403 if it belongs to another user.
-    """
-    redirect_resp = login_required()
-    if redirect_resp:
-        return redirect_resp
-
-    goal = db_get_goal_by_id(goal_id, session["user_id"])
-    if goal is None:
-        abort(404)
-
-    deleted = db_delete_goal(goal_id, session["user_id"])
-    if not deleted:
-        abort(403)
-
-    flash(f"Goal '{goal['name']}' deleted.", "success")
-    return redirect(url_for("goals.goals", **_goal_query_args(_parse_goal_filters())))
-
-
-@bp.route("/goals/<int:goal_id>/funds", methods=["POST"])
-def add_goal_funds_view(goal_id):
-    """Add funds to a goal (ownership enforced).
-
-    Validates the amount as a positive number. The saved amount is capped at
-    the target; reaching the target marks the goal as completed. Returns 404
-    if the goal does not exist, 403 if it belongs to another user.
-    """
-    redirect_resp = login_required()
-    if redirect_resp:
-        return redirect_resp
-
-    goal = db_get_goal_by_id(goal_id, session["user_id"])
-    if goal is None:
-        abort(404)
-
-    amount_raw = request.form.get("amount", "").strip()
+    if response := login_required():
+        return response
+    item = get_owned_goal(goal_id)
     try:
-        amount = float(amount_raw)
-        if amount <= 0:
-            raise ValueError
-    except (ValueError, TypeError):
-        flash("Amount must be a positive number.", "error")
-        return redirect(url_for("goals.goals", **_goal_query_args(_parse_goal_filters())))
+        if not update_goal(goal_id, session["user_id"], *goal_fields(editing=True)):
+            abort(404)
+    except ValueError as error:
+        return invalid_change("edit", error, item)
+    flash("Goal updated.", "success")
+    return redirect(goals_url())
 
-    updated = db_add_goal_funds(goal_id, session["user_id"], amount)
+
+@bp.post("/goals/<int:goal_id>/delete")
+def delete_goal_view(goal_id):
+    if response := login_required():
+        return response
+    if not delete_goal(goal_id, session["user_id"]):
+        abort(404)
+    flash("Goal deleted.", "success")
+    return redirect(goals_url())
+
+
+@bp.post("/goals/<int:goal_id>/funds")
+def add_goal_funds_view(goal_id):
+    if response := login_required():
+        return response
+    try:
+        updated = add_goal_funds(goal_id, session["user_id"], money_value("amount"))
+    except ValueError as error:
+        return invalid_change("funds", error, get_owned_goal(goal_id))
     if updated is None:
-        abort(403)
+        abort(404)
+    flash(f"Added ₹{updated['added']:,.2f} to '{updated['name']}'.", "success")
+    return redirect(goals_url())
 
-    flash(f"Added ₹{amount:,.2f} to '{updated['name']}'.", "success")
-    return redirect(url_for("goals.goals", **_goal_query_args(_parse_goal_filters())))
+
+@bp.post("/goals/<int:goal_id>/target")
+def change_target(goal_id):
+    if response := login_required():
+        return response
+    item = get_owned_goal(goal_id)
+    try:
+        if not adjust_goal_target(goal_id, session["user_id"], money_value("target_amount")):
+            abort(404)
+    except ValueError as error:
+        return invalid_change("target", error, item)
+    flash("Target adjusted.", "success")
+    return redirect(goals_url())
 
 
-@bp.route("/goals/export")
+@bp.post("/goals/<int:goal_id>/pause", defaults={"paused": True})
+@bp.post("/goals/<int:goal_id>/resume", defaults={"paused": False})
+def change_pause(goal_id, paused):
+    if response := login_required():
+        return response
+    get_owned_goal(goal_id)
+    if set_goal_paused(goal_id, session["user_id"], paused):
+        flash("Goal paused." if paused else "Goal resumed.", "success")
+    else:
+        flash("Completed goals cannot be paused or resumed.", "error")
+    return redirect(goals_url())
+
+
+@bp.get("/goals/export")
 def goals_export():
-    """Export the user's goals as a CSV file.
-
-    Exports name, category, target, saved, progress %, deadline, and status
-    for every goal owned by the user. Returns a text/csv attachment.
-    """
-    redirect_resp = login_required()
-    if redirect_resp:
-        return redirect_resp
-
-    user_id = session["user_id"]
-    goals_list = db_get_user_goals(user_id)
-
+    if response := login_required():
+        return response
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow([
-        "Name", "Category", "Target", "Saved", "Progress %", "Deadline", "Status",
-    ])
-    for g in goals_list:
+    writer.writerow(["Name", "Category", "Target", "Saved", "Progress %", "Deadline", "Status"])
+    for goal in get_user_goals(session["user_id"], **filters()):
+        name = goal["name"]
+        if name.lstrip().startswith(("=", "+", "-", "@")) or name.startswith(("\t", "\r", "\n")):
+            name = "'" + name
         writer.writerow([
-            g["name"],
-            g["category"],
-            f"{g['target_amount']:.2f}",
-            f"{g['saved_amount']:.2f}",
-            f"{g['progress']:.1f}",
-            g["deadline"],
-            g["effective_status"],
+            name, goal["category"], f"{goal['target_amount']:.2f}", f"{goal['saved_amount']:.2f}",
+            f"{goal['progress']:.1f}", goal["deadline"], goal["effective_status"],
         ])
-
-    from flask import Response
     return Response(
-        output.getvalue(),
-        mimetype="text/csv",
+        output.getvalue(), mimetype="text/csv",
         headers={"Content-Disposition": "attachment; filename=spendly-goals.csv"},
     )

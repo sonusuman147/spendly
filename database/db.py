@@ -2,6 +2,9 @@ import os
 import sqlite3
 from contextlib import closing
 from datetime import date, timedelta
+from decimal import Decimal, ROUND_UP
+
+from .goal_history import goal_history, initialize_goal_history
 from werkzeug.security import generate_password_hash
 
 DATABASE_PATH = None
@@ -363,6 +366,7 @@ def init_db():
 
     from .finance import initialize_finance
     initialize_finance(cursor)
+    initialize_goal_history(cursor)
 
     conn.commit()
     conn.close()
@@ -1421,21 +1425,43 @@ def _format_activity_time(created_at):
 # Goals module — DB layer                                           #
 # ================================================================== #
 
-def _goal_status(saved, target, status):
-    """Return the effective status key for a goal.
+def _goal_details(row):
+    goal = dict(row)
+    saved = goal["saved_amount"]
+    target = goal["target_amount"]
+    remaining = round(max(0, target - saved), 2)
+    progress = min(100.0, round(saved / target * 100, 1)) if target > 0 else 0.0
+    today = date.today()
+    expected = 0
+    try:
+        deadline = date.fromisoformat(goal["deadline"])
+        days_left = (deadline - today).days
+        start = date.fromisoformat(goal["created_at"][:10]) if goal["created_at"] else today
+        duration = max(1, (deadline - start).days)
+        expected = 100 if days_left <= 0 else 100 * max(0, (today - start).days) / duration
+    except (ValueError, TypeError):
+        days_left = None
 
-    If the goal is explicitly completed or paused, that status is kept.
-    Otherwise, a goal is "completed" when saved >= target, "at-risk" when
-    progress is below 40%, and "on-track" otherwise.
-    """
-    if status in ("completed", "paused"):
-        return status
-    if target > 0 and saved >= target:
-        return "completed"
-    pct = (saved / target * 100) if target > 0 else 0
-    if pct < 40:
-        return "at-risk"
-    return "on-track"
+    fully_funded = target > 0 and saved >= target
+    overdue = not fully_funded and days_left is not None and days_left < 0
+    if fully_funded:
+        status = "completed"
+    elif goal["status"] == "paused":
+        status = "paused"
+    elif overdue or (saved / target * 100 if target > 0 else 0) < expected:
+        status = "at-risk"
+    else:
+        status = "on-track"
+
+    monthly = None
+    if remaining and days_left is not None and days_left >= 0 and status != "paused":
+        months = max(Decimal(1), Decimal(days_left) / 30)
+        monthly = float((Decimal(str(remaining)) / months).quantize(Decimal(".01"), rounding=ROUND_UP))
+
+    return {
+        **goal, "progress": progress, "effective_status": status,
+        "remaining": remaining, "overdue": overdue, "monthly": monthly,
+    }
 
 
 def get_user_goals(user_id, status=None, category=None, sort="progress-desc"):
@@ -1466,12 +1492,7 @@ def get_user_goals(user_id, status=None, category=None, sort="progress-desc"):
         f"ORDER BY {sort_sql}",
         tuple(params),
     )
-    rows = []
-    for row in cursor.fetchall():
-        g = dict(row)
-        g["progress"] = round((g["saved_amount"] / g["target_amount"] * 100), 1) if g["target_amount"] > 0 else 0.0
-        g["effective_status"] = _goal_status(g["saved_amount"], g["target_amount"], g["status"])
-        rows.append(g)
+    rows = [_goal_details(row) for row in cursor.fetchall()]
     conn.close()
 
     # Filter by effective status (computed) after fetching, since the raw
@@ -1497,12 +1518,7 @@ def get_goal_by_id(goal_id, user_id):
     )
     row = cursor.fetchone()
     conn.close()
-    if row:
-        g = dict(row)
-        g["progress"] = round((g["saved_amount"] / g["target_amount"] * 100), 1) if g["target_amount"] > 0 else 0.0
-        g["effective_status"] = _goal_status(g["saved_amount"], g["target_amount"], g["status"])
-        return g
-    return None
+    return _goal_details(row) if row else None
 
 
 def create_goal(user_id, name, category, target_amount, saved_amount, deadline, status="on-track"):
@@ -1524,23 +1540,51 @@ def create_goal(user_id, name, category, target_amount, saved_amount, deadline, 
 
 
 def update_goal(goal_id, user_id, name, category, target_amount, saved_amount, deadline, status):
-    """Update a goal row WHERE id = ? AND user_id = ?.
+    """Update details without replacing savings or status omitted by the caller."""
+    with closing(get_db()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        prior = conn.execute("SELECT * FROM goals WHERE id = ? AND user_id = ?", (goal_id, user_id)).fetchone()
+        if prior is None:
+            return False
+        saved = prior["saved_amount"] if saved_amount is None else saved_amount
+        if saved > target_amount:
+            raise ValueError("Target amount cannot be lower than the saved amount.")
+        state = prior["status"] if status is None else status
+        if state == "completed" and saved < target_amount:
+            state = "on-track"
+        conn.execute(
+            "UPDATE goals SET name = ?, category = ?, target_amount = ?, saved_amount = ?, "
+            "deadline = ?, status = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ?",
+            (name, category, target_amount, saved, deadline, state, goal_id, user_id),
+        )
+        return True
 
-    Returns True if a row was updated, False if no matching row found.
-    Uses parameterized queries — safe from SQL injection.
-    """
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute(
-        "UPDATE goals SET name = ?, category = ?, target_amount = ?, "
-        "saved_amount = ?, deadline = ?, status = ?, updated_at = datetime('now') "
-        "WHERE id = ? AND user_id = ?",
-        (name, category, float(target_amount), float(saved_amount), deadline, status, goal_id, user_id),
-    )
-    affected = cursor.rowcount
-    conn.commit()
-    conn.close()
-    return affected > 0
+
+def adjust_goal_target(goal_id, user_id, amount):
+    with closing(get_db()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        prior = conn.execute(
+            "SELECT saved_amount FROM goals WHERE id = ? AND user_id = ?", (goal_id, user_id)
+        ).fetchone()
+        if prior is None:
+            return False
+        if amount < prior["saved_amount"]:
+            raise ValueError("Target amount cannot be lower than the saved amount.")
+        conn.execute(
+            "UPDATE goals SET target_amount = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ?",
+            (amount, goal_id, user_id),
+        )
+        return True
+
+
+def set_goal_paused(goal_id, user_id, paused):
+    with closing(get_db()) as conn, conn:
+        cursor = conn.execute(
+            "UPDATE goals SET status = ?, updated_at = datetime('now') "
+            "WHERE id = ? AND user_id = ? AND saved_amount < target_amount",
+            ("paused" if paused else "on-track", goal_id, user_id),
+        )
+        return bool(cursor.rowcount)
 
 
 def delete_goal(goal_id, user_id):
@@ -1562,164 +1606,82 @@ def delete_goal(goal_id, user_id):
 
 
 def add_goal_funds(goal_id, user_id, amount):
-    """Add funds to a goal's saved_amount.
-
-    The saved amount is capped at the target. If the goal reaches its target,
-    its status is set to "completed". Returns the updated goal dict, or None
-    if the goal does not exist / is not owned by the user. Uses parameterized
-    queries — safe from SQL injection.
-    """
-    goal = get_goal_by_id(goal_id, user_id)
-    if goal is None:
-        return None
-
-    new_saved = min(goal["target_amount"], goal["saved_amount"] + float(amount))
-    new_status = "completed" if new_saved >= goal["target_amount"] else goal["status"]
-
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute(
-        "UPDATE goals SET saved_amount = ?, status = ?, updated_at = datetime('now') "
-        "WHERE id = ? AND user_id = ?",
-        (new_saved, new_status, goal_id, user_id),
-    )
-    conn.commit()
-    conn.close()
-
-    return get_goal_by_id(goal_id, user_id)
+    """Record the deposited amount, capped at the outstanding balance."""
+    with closing(get_db()) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT * FROM goals WHERE id = ? AND user_id = ?", (goal_id, user_id)).fetchone()
+        if row is None:
+            return None
+        goal = _goal_details(row)
+        if goal["effective_status"] in ("paused", "completed"):
+            raise ValueError("Choose an active goal to add funds.")
+        saved = min(goal["target_amount"], round(goal["saved_amount"] + amount, 2))
+        status = "completed" if saved >= goal["target_amount"] else goal["status"]
+        updated = conn.execute(
+            "UPDATE goals SET saved_amount = ?, status = ?, updated_at = datetime('now') "
+            "WHERE id = ? AND user_id = ? RETURNING *",
+            (saved, status, goal_id, user_id),
+        ).fetchone()
+        result = _goal_details(updated)
+        result["added"] = round(saved - goal["saved_amount"], 2)
+        return result
 
 
 def get_goal_data(user_id, status=None, category=None, sort="progress-desc"):
-    """Compute the full Goals module data for a user.
-
-    Args:
-        user_id: the owning user.
-        status: optional status key filter.
-        category: optional category name filter.
-        sort: whitelisted sort key.
-
-    Returns a dict with:
-      - goals: list of goal dicts (with progress and effective_status)
-      - summary: {total_goals, on_track, completed, total_saved, remaining}
-      - insights: list of {icon, accent, tone, title, text}
-      - activity: list of {id, action, goal, text, time_label}
-      - categories: list of {name, icon, color}
-      - statuses: list of status keys
-      - filter_info: {status, category, sort}
-    """
-    goals = get_user_goals(user_id, status=status, category=category, sort=sort)
-
-    total_goals = len(goals)
-    on_track = sum(1 for g in goals if g["effective_status"] == "on-track")
-    completed = sum(1 for g in goals if g["effective_status"] == "completed")
-    total_saved = round(sum(g["saved_amount"] for g in goals), 2)
-    total_target = round(sum(g["target_amount"] for g in goals), 2)
-    remaining = round(max(0, total_target - total_saved), 2)
-
-    summary = {
-        "total_goals": total_goals,
-        "on_track": on_track,
-        "completed": completed,
-        "total_saved": total_saved,
-        "remaining": remaining,
-    }
-
-    insights = _compute_goal_insights(goals, summary)
-
-    # Activity timeline — derive from the goals table (recently updated first).
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute(
-        "SELECT id, name, category, saved_amount, target_amount, status, updated_at "
-        "FROM goals WHERE user_id = ? "
-        "ORDER BY updated_at DESC, id DESC LIMIT 8",
-        (user_id,),
-    )
-    activity_rows = [dict(r) for r in cursor.fetchall()]
-    conn.close()
-
-    activity = []
-    for r in activity_rows:
-        action = "updated"
-        if r["status"] == "completed":
-            action = "completed"
-        elif r["saved_amount"] > 0 and r["saved_amount"] < r["target_amount"]:
-            action = "funded"
-        activity.append({
-            "id": r["id"],
-            "action": action,
-            "goal": r["name"],
-            "text": f"{r['name']} — {r['saved_amount']:,.0f} of {r['target_amount']:,.0f} saved",
-            "time_label": _format_activity_time(r["updated_at"]),
-        })
-
-    categories = [
-        {"name": name, "icon": icon, "color": color}
-        for name, icon, color in GOAL_CATEGORIES
+    """Return an account-wide overview and the filtered list of goal cards."""
+    all_goals = get_user_goals(user_id, sort=sort)
+    goals = [
+        goal for goal in all_goals
+        if (not status or goal["effective_status"] == status) and (not category or goal["category"] == category)
     ]
-
+    summary = {
+        "total_goals": len(all_goals),
+        "on_track": sum(g["effective_status"] == "on-track" for g in all_goals),
+        "completed": sum(g["effective_status"] == "completed" for g in all_goals),
+        "total_saved": round(sum(g["saved_amount"] for g in all_goals), 2),
+        "remaining": round(sum(g["remaining"] for g in all_goals), 2),
+    }
     return {
         "goals": goals,
         "summary": summary,
-        "insights": insights,
-        "activity": activity,
-        "categories": categories,
+        "insights": _compute_goal_insights(all_goals, summary),
+        "activity": goal_history(user_id),
+        "categories": [{"name": name, "icon": icon, "color": color} for name, icon, color in GOAL_CATEGORIES],
         "statuses": list(GOAL_STATUSES),
-        "filter_info": {
-            "status": status or "",
-            "category": category or "",
-            "sort": sort,
-        },
+        "filter_info": {"status": status or "", "category": category or "", "sort": sort},
     }
 
 
 def _compute_goal_insights(goals, summary):
-    """Generate data-driven insight cards for the Goals page.
-
-    Returns a list of dicts with keys: icon, accent, tone, title, text.
-    """
+    if not goals:
+        return []
     insights = []
+    total = summary["total_saved"] + summary["remaining"]
+    progress = 100 * summary["total_saved"] / total if total else 0
+    insights.append({
+        "icon": "pie-chart", "accent": "var(--accent)", "title": f"{progress:.1f}% saved overall",
+        "text": f"₹{summary['total_saved']:,.2f} saved toward ₹{total:,.2f} across your goals.",
+    })
 
-    at_risk = [g for g in goals if g["effective_status"] == "at-risk"]
-    completed = [g for g in goals if g["effective_status"] == "completed"]
-
-    if at_risk:
-        names = ", ".join(g["name"] for g in at_risk[:2])
+    overdue = [goal for goal in goals if goal["overdue"]]
+    if overdue:
+        nearest = min(overdue, key=lambda g: g["deadline"])
         insights.append({
-            "icon": "alert-triangle",
-            "accent": "var(--danger)",
-            "tone": "over",
-            "title": f"{len(at_risk)} goal{'s' if len(at_risk) > 1 else ''} at risk",
-            "text": f"{names} {('are' if len(at_risk) > 1 else 'is')} behind schedule. Consider increasing contributions.",
-        })
-    else:
-        insights.append({
-            "icon": "shield-check",
-            "accent": "var(--accent)",
-            "tone": "track",
-            "title": "No goals at risk",
-            "text": "All your goals are progressing well. Keep it up!",
+            "icon": "calendar-clock", "accent": "var(--danger)",
+            "title": f"{len(overdue)} overdue {'goal' if len(overdue) == 1 else 'goals'}",
+            "text": f"{nearest['name']} still needs ₹{nearest['remaining']:,.2f}. Review its deadline or target.",
         })
 
-    if completed:
+    active = [goal for goal in goals if goal["monthly"] is not None]
+    if active:
+        next_goal = min(active, key=lambda g: g["deadline"])
+        monthly = sum(goal["monthly"] for goal in active)
         insights.append({
-            "icon": "trophy",
-            "accent": "var(--success)",
-            "tone": "track",
-            "title": f"{len(completed)} goal{'s' if len(completed) > 1 else ''} completed",
-            "text": "Great progress! You've reached your targets. Time to celebrate!",
+            "icon": "wallet", "accent": "var(--accent)",
+            "title": f"₹{monthly:,.2f} per month",
+            "text": f"Suggested total for active goals with upcoming deadlines. "
+                    f"Start with {next_goal['name']} at ₹{next_goal['monthly']:,.2f} per month.",
         })
-
-    if summary["total_goals"] > 0:
-        pct = round(summary["total_saved"] / (summary["total_saved"] + summary["remaining"]) * 100, 1) if (summary["total_saved"] + summary["remaining"]) > 0 else 0
-        insights.append({
-            "icon": "pie-chart",
-            "accent": "var(--accent-2)",
-            "tone": "warning",
-            "title": f"Overall progress {pct}%",
-            "text": f"You have saved ₹{summary['total_saved']:,.0f} across all goals.",
-        })
-
     return insights
 
 
@@ -3048,7 +3010,7 @@ def clear_user_data(user_id):
     cursor = conn.cursor()
 
     counts = {}
-    for table in ("income", "recurring_transactions", "expenses", "activities", "budgets", "goals", "categories",
+    for table in ("goal_activity", "income", "recurring_transactions", "expenses", "activities", "budgets", "goals", "categories",
                   "ticket_messages", "support_tickets"):
         cursor.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
         counts[table] = cursor.rowcount

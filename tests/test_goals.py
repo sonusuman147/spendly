@@ -5,8 +5,10 @@ and the /goals routes (render, add, edit, delete, funds, export) including
 authentication, ownership, and validation rules.
 """
 
-import io
 import csv
+import io
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 
 import pytest
 
@@ -89,15 +91,20 @@ class TestGoalProgress:
         goal = db.get_goal_by_id(gid, 1)
         assert goal["effective_status"] == "completed"
 
-    def test_effective_status_at_risk_below_40(self, db):
-        """A goal below 40% progress should be at-risk."""
-        gid = db.create_goal(1, "Home", "Home", 100000, 30000, "2026-12-31", "on-track")
+    def test_effective_status_at_risk_when_behind_schedule(self, db):
+        """A goal 30% funded halfway to its deadline is at risk."""
+        today = date.today()
+        gid = db.create_goal(1, "Home", "Home", 100000, 30000, (today + timedelta(days=30)).isoformat())
+        conn = db.get_db()
+        conn.execute("UPDATE goals SET created_at = ? WHERE id = ?", ((today - timedelta(days=30)).isoformat(), gid))
+        conn.commit()
+        conn.close()
         goal = db.get_goal_by_id(gid, 1)
         assert goal["effective_status"] == "at-risk"
 
     def test_effective_status_on_track(self, db):
         """A goal at 50% should be on-track."""
-        gid = db.create_goal(1, "Trip", "Travel", 100000, 50000, "2026-12-31", "on-track")
+        gid = db.create_goal(1, "Trip", "Travel", 100000, 50000, (date.today() + timedelta(days=30)).isoformat())
         goal = db.get_goal_by_id(gid, 1)
         assert goal["effective_status"] == "on-track"
 
@@ -261,7 +268,7 @@ class TestGoalsRoute:
             sess["user_id"] = 1
         resp = client.get("/goals")
         assert resp.status_code == 200
-        assert b"No goals match your filters" in resp.data
+        assert b"Create your first goal" in resp.data
 
     def test_shows_goal_rows(self, client, db):
         """The page should contain server-rendered goal rows."""
@@ -507,3 +514,99 @@ class TestGoalsExportRoute:
         assert goal_rows and goal_rows[0][1] == "Travel"
         assert goal_rows[0][2] == "60000.00"
         assert goal_rows[0][3] == "10000.00"
+
+def test_goal_activity_records_actual_changes_even_after_delete(db):
+    from database.goal_history import goal_history
+
+    deadline = (date.today() + timedelta(days=90)).isoformat()
+    goal_id = db.create_goal(1, "Camera", "Gadgets", 600, 100, deadline)
+    assert db.add_goal_funds(goal_id, 1, 125)["added"] == 125
+    assert db.adjust_goal_target(goal_id, 1, 225)
+    assert db.delete_goal(goal_id, 1)
+    events = goal_history(1, goal_id)
+    assert [(entry["action"], entry["amount"]) for entry in reversed(events)] == [
+        ("created", 600), ("funded", 125), ("target", 225), ("completed", 225),
+    ]
+    assert goal_history(777, goal_id) == []
+    db.clear_user_data(1)
+    assert goal_history(1, goal_id) == []
+
+
+def test_concurrent_deposits_capture_only_amounts_credited(db):
+    deadline = (date.today() + timedelta(days=90)).isoformat()
+    goal_id = db.create_goal(1, "Camera", "Gadgets", 600, 100, deadline)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        deposits = list(executor.map(lambda _: db.add_goal_funds(goal_id, 1, 300), range(2)))
+    assert sorted(row["added"] for row in deposits) == [200, 300]
+    assert db.get_goal_by_id(goal_id, 1)["saved_amount"] == 600
+
+
+def test_filtered_summary_and_monthly_estimate(db):
+    today = date.today()
+    db.create_goal(1, "Train", "Travel", 100, 30, (today - timedelta(days=1)).isoformat())
+    db.create_goal(1, "Deposit", "Home", 900, 99, (today + timedelta(days=90)).isoformat())
+    db.create_goal(1, "Health reserve", "Health", 500, 200, (today + timedelta(days=60)).isoformat(), "paused")
+    result = db.get_goal_data(1, status="at-risk")
+    assert [item["name"] for item in result["goals"]] == ["Train"]
+    assert result["summary"] == {
+        "total_goals": 3, "on_track": 1, "completed": 0, "total_saved": 329, "remaining": 1171,
+    }
+    assert any(insight["title"] == "₹267.00 per month" for insight in result["insights"])
+
+
+def test_detail_mutations_and_reports_are_user_scoped(client, db):
+    owner = db.create_user("Goal owner", "goal-owner@example.net")
+    deadline = (date.today() + timedelta(days=30)).isoformat()
+    goal_id = db.create_goal(owner, "Private goal", "Travel", 500, 100, deadline)
+    with client.session_transaction() as state:
+        state["user_id"] = 1
+    assert client.get(f"/goals/{goal_id}").status_code == 404
+    assert client.get(f"/goals/{goal_id}/manage/target").status_code == 404
+    for path in ("pause", "resume", "delete", "edit", "funds", "target"):
+        assert client.post(f"/goals/{goal_id}/{path}", data={"amount": "10"}).status_code == 404
+    assert b"Private goal" not in client.get("/goals").data
+    assert b"Private goal" not in client.get("/goals/export").data
+
+
+def test_target_and_funding_validation_reject_nonfinite_and_fractional_cents(client, db):
+    deadline = (date.today() + timedelta(days=30)).isoformat()
+    goal_id = db.create_goal(1, "Rainy day", "Emergency Fund", 500, 100, deadline)
+    with client.session_transaction() as state:
+        state["user_id"] = 1
+    for invalid in ("NaN", "Infinity", "0", "-1", "1.111"):
+        assert client.post(f"/goals/{goal_id}/funds", data={"amount": invalid, "manage": "1"}).status_code == 422
+        assert client.post(f"/goals/{goal_id}/target", data={"target_amount": invalid, "manage": "1"}).status_code == 422
+    goal = db.get_goal_by_id(goal_id, 1)
+    assert (goal["saved_amount"], goal["target_amount"]) == (100, 500)
+
+
+def test_goal_csv_neutralizes_spreadsheet_formulas(client, db):
+    deadline = (date.today() + timedelta(days=30)).isoformat()
+    db.create_goal(1, "=1+1", "Travel", 500, 100, deadline)
+    db.create_goal(1, "Unfiltered only", "Other", 500, 100, deadline)
+    with client.session_transaction() as state:
+        state["user_id"] = 1
+    response = client.get("/goals/export?category=Travel")
+    rows = list(csv.reader(io.StringIO(response.get_data(as_text=True))))
+    assert len(rows) == 2
+    assert rows[1][0] == "'=1+1"
+
+
+def test_goal_confirmation_uses_owned_csrf_protected_post(app, client, db, monkeypatch):
+    import re
+
+    monkeypatch.setitem(app.config, "CSRF_ENABLED", True)
+    deadline = (date.today() + timedelta(days=30)).isoformat()
+    goal_id = db.create_goal(1, "Camera", "Gadgets", 500, 100, deadline)
+    with client.session_transaction() as session:
+        session["user_id"] = 1
+    path = f"/goals/{goal_id}/pause"
+    confirmation = client.get(f"/goals/{goal_id}/manage/pause")
+    assert b"<dialog" in confirmation.data
+    assert b'src="/static/js/goals.js"' in confirmation.data
+    csrf = re.search(rb'name="_csrf" value="([^"]+)"', confirmation.data).group(1).decode()
+    assert client.post(path).status_code == 400
+    assert client.post(path, data={"_csrf": csrf}).status_code == 302
+    assert db.get_goal_by_id(goal_id, 1)["effective_status"] == "paused"
+    assert client.post(f"/goals/{goal_id}/resume", data={"_csrf": csrf}).status_code == 302
+    assert db.get_goal_by_id(goal_id, 1)["effective_status"] == "on-track"

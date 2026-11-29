@@ -1,0 +1,54 @@
+{% macro savings_icon(name) %}<svg class="savings-glyph" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="{{ url_for('static', filename='icons/goals.svg') }}#{{ name }}"></use></svg>{% endmacro %}
+
+{% macro money(amount) %}₹{{ "{:,.2f}".format(amount) }}{% endmacro %}
+
+{% macro status_label(status) %}{{ {"on-track": "On Track", "at-risk": "At Risk", "completed": "Completed", "paused": "Paused"}[status] }}{% endmacro %}
+
+{% macro progress(item) %}
+<div class="savings-progress">
+    <div><span>Progress</span><strong>{{ "%.1f"|format(item.progress) }}%</strong></div>
+    <progress value="{{ item.progress }}" max="100" aria-label="{{ item.name }} savings progress">{{ item.progress }}%</progress>
+</div>
+{% endmacro %}
+
+{% macro figures(item) %}
+<dl class="savings-values">
+    <div><dt>Target</dt><dd>{{ money(item.target_amount) }}</dd></div>
+    <div><dt>Saved</dt><dd>{{ money(item.saved_amount) }}</dd></div>
+    <div><dt>Remaining</dt><dd>{{ money(item.remaining) }}</dd></div>
+</dl>
+{% endmacro %}
+
+{% macro activity_list(entries) %}
+{% set labels = {"created": "Goal created", "funded": "Funds added", "target": "Target adjusted", "completed": "Goal completed", "paused": "Goal paused", "resumed": "Goal resumed"} %}
+{% set icons = {"created": "plus", "funded": "wallet", "target": "sliders-horizontal", "completed": "trophy", "paused": "pause", "resumed": "play"} %}
+{% if entries %}
+<ol class="savings-activity">
+    {% for entry in entries %}
+    <li>
+        <span class="savings-icon" aria-hidden="true">{{ savings_icon(icons[entry.action]) }}</span>
+        <div class="savings-event"><strong>{{ labels[entry.action] }}</strong><span>{{ entry.goal_name }}</span></div>
+        <div class="savings-event-meta">
+            {% if entry.amount is not none %}<strong>{{ "+" if entry.action == "funded" else "" }}{{ money(entry.amount) }}</strong>{% endif %}
+            <time datetime="{{ entry.created_at|replace(' ', 'T') }}Z">{{ entry.created_at[:10] }}</time>
+        </div>
+    </li>
+    {% endfor %}
+</ol>
+{% else %}<p class="savings-muted">Goal activity will appear here as you make changes.</p>{% endif %}
+{% endmacro %}
+
+{% macro action_links(item, query_args) %}
+<div class="savings-actions">
+    {% if item.effective_status not in ("paused", "completed") %}
+    <a class="savings-button savings-primary" href="{{ url_for('goals.manage_goal', goal_id=item.id, operation='funds', **query_args) }}">Add funds</a>
+    {% endif %}
+    <a class="savings-button" href="{{ url_for('goals.manage_goal', goal_id=item.id, operation='edit', **query_args) }}">Edit</a>
+    <a class="savings-button" href="{{ url_for('goals.manage_goal', goal_id=item.id, operation='target', **query_args) }}">Adjust target</a>
+    {% if item.effective_status != "completed" %}
+    {% set pause_action = "resume" if item.effective_status == "paused" else "pause" %}
+    <a class="savings-button" href="{{ url_for('goals.manage_goal', goal_id=item.id, operation=pause_action, **query_args) }}">{{ pause_action|capitalize }}</a>
+    {% endif %}
+    <a class="savings-button savings-danger" href="{{ url_for('goals.manage_goal', goal_id=item.id, operation='delete', **query_args) }}">Delete</a>
+</div>
+{% endmacro %}

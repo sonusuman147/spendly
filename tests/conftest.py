@@ -57,6 +57,7 @@ def app():
         conn.execute("DELETE FROM recurring_transactions")
         conn.execute("DELETE FROM expenses")
         conn.execute("DELETE FROM categories")
+        conn.execute("DELETE FROM goal_activity")
         conn.execute("DELETE FROM goals")
         conn.execute("DELETE FROM budgets")
         conn.execute("DELETE FROM ticket_messages")
