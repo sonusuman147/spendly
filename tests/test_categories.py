@@ -511,3 +511,72 @@ class TestCategoryMergeExportAnalytics:
         assert b"Spending Distribution" in resp.data
         assert b"Top Categories" in resp.data
 
+
+
+def test_income_categories_track_ledger_and_keep_owners_isolated(client, db):
+    owner = 1
+    db.create_category(owner, "Freelance", "Contract purchases", "tag", "#059669")
+    category_id = db.create_category(owner, "Freelance", "Contract work", "wallet", "#059669", kind="income")
+    db_module_category = db.get_category_by_id(category_id, owner)
+    assert db_module_category["kind"] == "income"
+    assert db.get_category_by_id(category_id, db.create_user("Other", "other-income@example.com", "hash")) is None
+
+    from database.finance import save_income
+    save_income(owner, 25000, "2026-11-01", "Client payment", category="Freelance")
+    row = db.get_category_by_id(category_id, owner)
+    assert row["transaction_count"] == 1
+    assert row["total_spent"] == 250.0
+    assert db.get_categories(owner, kind="income")["total"] >= 2
+    assert all(item["kind"] == "income" for item in db.get_categories(owner, kind="income")["items"])
+    expense_category = next(item for item in db.get_categories(owner)["items"] if item["name"] == "Freelance")
+    assert expense_category["transaction_count"] == 0
+
+    assert db.update_category(category_id, owner, "Consulting", "Contract work", "wallet", "#059669")
+    assert db.get_category_by_id(category_id, owner)["total_spent"] == 250.0
+    assert db.delete_category(category_id, owner)
+    assert db.get_category_by_id(category_id, owner) is None
+    fallback = next(item for item in db.get_categories(owner, kind="income")["items"] if item["name"] == "Other Income")
+    assert fallback["total_spent"] == 250.0
+
+
+def test_income_category_routes(client, db):
+    with client.session_transaction() as session:
+        session["user_id"] = 1
+    response = client.post("/categories/add", data={
+        "kind": "income", "name": "Salary", "description": "Pay", "icon": "wallet", "color": "#059669",
+    })
+    assert response.status_code == 302
+    assert "kind=income" in response.location
+    category = next(item for item in db.get_user_categories(1, "income") if item["name"] == "Salary")
+    custom = client.post("/categories/add", data={
+        "kind": "income", "name": "Dividends", "description": "Investments",
+        "icon": "coins", "color": "#123abc",
+    })
+    assert custom.status_code == 302
+    assert any(item["name"] == "Dividends" and item["color"] == "#123abc"
+               for item in db.get_user_categories(1, "income"))
+    response = client.get("/categories?kind=income&search=Salary")
+    assert response.status_code == 200
+    assert b"Salary" in response.data
+    response = client.post("/income", data={
+        "amount": "100.00", "date": "2026-11-01", "description": "Monthly pay", "category": "Salary",
+    })
+    assert response.status_code == 302
+    assert db.get_category_by_id(category["id"], 1)["total_spent"] == 100.0
+    assert client.get(f"/categories/{category['id']}").status_code == 200
+    assert client.get("/categories/export?kind=income").status_code == 200
+
+
+def test_recurring_income_uses_selected_category_and_merge_keeps_history(db):
+    from datetime import date
+    from database.finance import save_recurring, post_due_transactions, income_entries
+
+    source = db.create_category(1, "Contract", "", "wallet", "#123abc", kind="income")
+    target = db.create_category(1, "Projects", "", "wallet", "#059669", kind="income")
+    save_recurring(1, 12000, date(2026, 11, 1), "Retainer", "Contract", "monthly", kind="income")
+    assert post_due_transactions(date(2026, 11, 1), user_id=1) == 1
+    assert any(row["category"] == "Contract" for row in income_entries(1))
+    assert db.merge_categories(1, source, target)
+    assert db.get_category_by_id(target, 1)["total_spent"] == 120.0
+    assert any(row["category"] == "Projects" for row in income_entries(1))
+    assert not db.merge_categories(1, target, next(item["id"] for item in db.get_user_categories(1) if item["name"] == "Other"))

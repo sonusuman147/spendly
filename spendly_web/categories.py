@@ -1,4 +1,5 @@
 import sqlite3
+import re
 from flask import (
     render_template,
     request,
@@ -41,6 +42,9 @@ def _parse_category_filters():
       - per_page: int
     """
     search = request.args.get("search", "").strip()
+    kind = request.args.get("kind", "expense")
+    if kind not in ("expense", "income"):
+        kind = "expense"
     sort = request.args.get("sort", "name-asc")
     if sort not in CATEGORY_SORT_OPTIONS:
         sort = "name-asc"
@@ -52,14 +56,17 @@ def _parse_category_filters():
         per_page = int(request.args.get("per_page", 8))
         if per_page < 1:
             per_page = 8
+        per_page = min(per_page, 100)
     except (TypeError, ValueError):
         per_page = 8
-    return {"search": search, "sort": sort, "page": page, "per_page": per_page}
+    return {"search": search, "sort": sort, "page": page, "per_page": per_page, "kind": kind}
 
 
 def _category_query_args(filters):
     """Build a dict of query params to preserve filter state across pagination."""
     args = {}
+    if filters["kind"] == "income":
+        args["kind"] = "income"
     if filters["search"]:
         args["search"] = filters["search"]
     if filters["sort"] != "name-asc":
@@ -90,9 +97,10 @@ def categories():
         sort=filters["sort"],
         page=filters["page"],
         per_page=filters["per_page"],
+        kind=filters["kind"],
     )
-    stats = db_get_category_stats(user_id)
-    all_categories = db_get_user_categories(user_id)
+    stats = db_get_category_stats(user_id, filters["kind"])
+    all_categories = db_get_user_categories(user_id, filters["kind"])
 
     return render_template(
         "categories/list.html",
@@ -123,6 +131,9 @@ def add_category():
         return redirect_resp
 
     if request.method == "POST":
+        kind = request.form.get("kind", "expense")
+        if kind not in ("expense", "income"):
+            abort(400)
         name = request.form.get("name", "").strip()
         description = request.form.get("description", "").strip()
         icon = request.form.get("icon", "tag").strip()
@@ -138,7 +149,7 @@ def add_category():
         if icon not in CATEGORY_ICONS:
             errors.append("Please select a valid icon.")
 
-        if color not in CATEGORY_COLORS:
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
             errors.append("Please select a valid color.")
 
         if errors:
@@ -147,30 +158,30 @@ def add_category():
             return render_template(
                 "categories/form.html",
                 mode="add",
-                category={"name": name, "description": description, "icon": icon if icon in CATEGORY_ICONS else "tag", "color": color if color in CATEGORY_COLORS else CATEGORY_COLORS[0]},
+                category={"name": name, "description": description, "icon": icon if icon in CATEGORY_ICONS else "tag", "color": color if re.fullmatch(r"#[0-9a-fA-F]{6}", color) else CATEGORY_COLORS[0], "kind": kind},
                 icons=CATEGORY_ICONS,
                 colors=CATEGORY_COLORS,
             )
 
         try:
-            db_create_category(session["user_id"], name, description, icon, color)
+            db_create_category(session["user_id"], name, description, icon, color, kind)
         except sqlite3.IntegrityError:
             flash("A category with this name already exists.", "error")
             return render_template(
                 "categories/form.html",
                 mode="add",
-                category={"name": name, "description": description, "icon": icon, "color": color},
+                category={"name": name, "description": description, "icon": icon, "color": color, "kind": kind},
                 icons=CATEGORY_ICONS,
                 colors=CATEGORY_COLORS,
             )
 
         flash("Category created successfully!", "success")
-        return redirect(url_for("categories.categories"))
+        return redirect(url_for("categories.categories", kind=kind))
 
     return render_template(
         "categories/form.html",
         mode="add",
-        category=None,
+        category={"kind": "income" if request.args.get("kind") == "income" else "expense", "icon": "tag", "color": CATEGORY_COLORS[0]},
         icons=CATEGORY_ICONS,
         colors=CATEGORY_COLORS,
     )
@@ -216,7 +227,7 @@ def edit_category(category_id):
         if icon not in CATEGORY_ICONS:
             errors.append("Please select a valid icon.")
 
-        if color not in CATEGORY_COLORS:
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
             errors.append("Please select a valid color.")
 
         if errors:
@@ -225,25 +236,27 @@ def edit_category(category_id):
             return render_template(
                 "categories/form.html",
                 mode="edit",
-                category={"id": category_id, "name": name, "description": description, "icon": icon if icon in CATEGORY_ICONS else category["icon"], "color": color if color in CATEGORY_COLORS else category["color"]},
+                category={"id": category_id, "name": name, "description": description, "icon": icon if icon in CATEGORY_ICONS else category["icon"], "color": color if re.fullmatch(r"#[0-9a-fA-F]{6}", color) else category["color"], "kind": category["kind"]},
                 icons=CATEGORY_ICONS,
                 colors=CATEGORY_COLORS,
             )
 
         try:
-            db_update_category(category_id, session["user_id"], name, description, icon, color)
+            if not db_update_category(category_id, session["user_id"], name, description, icon, color):
+                flash("Other Income must remain available as the fallback category.", "error")
+                return redirect(url_for("categories.edit_category", category_id=category_id))
         except sqlite3.IntegrityError:
             flash("A category with this name already exists.", "error")
             return render_template(
                 "categories/form.html",
                 mode="edit",
-                category={"id": category_id, "name": name, "description": description, "icon": icon, "color": color},
+                category={"id": category_id, "name": name, "description": description, "icon": icon, "color": color, "kind": category["kind"]},
                 icons=CATEGORY_ICONS,
                 colors=CATEGORY_COLORS,
             )
 
         flash("Category updated successfully!", "success")
-        return redirect(url_for("categories.categories"))
+        return redirect(url_for("categories.categories", kind=category["kind"]))
 
     return render_template(
         "categories/form.html",
@@ -271,6 +284,9 @@ def delete_category_view(category_id):
         abort(404)
 
     in_use = category["transaction_count"] > 0
+    if category["kind"] == "income" and category["name"] == "Other Income":
+        flash("Other Income is required as the fallback income category.", "error")
+        return redirect(url_for("categories.categories", kind="income"))
 
     if request.method == "POST":
         confirmed = request.form.get("confirm", "") == "yes"
@@ -285,8 +301,9 @@ def delete_category_view(category_id):
         deleted = db_delete_category(category_id, session["user_id"], reassign=True)
         if not deleted:
             abort(403)
-        flash("Category deleted! Any expenses were reassigned to 'Other'.", "success")
-        return redirect(url_for("categories.categories"))
+        destination = "Other Income" if category["kind"] == "income" else "Other"
+        flash(f"Category deleted. Its transactions were reassigned to {destination}.", "success")
+        return redirect(url_for("categories.categories", kind=category["kind"]))
 
     return render_template(
         "categories/delete.html",
@@ -303,6 +320,7 @@ def merge_categories_view():
         return redirect_resp
 
     if request.method == "POST":
+        kind = "income" if request.form.get("kind") == "income" else "expense"
         source_id = request.form.get("source_id", "").strip()
         target_id = request.form.get("target_id", "").strip()
 
@@ -315,23 +333,25 @@ def merge_categories_view():
 
         if source_id is None or target_id is None:
             flash("Please select both categories to merge.", "error")
-            return redirect(url_for("categories.categories"))
+            return redirect(url_for("categories.categories", kind=kind))
 
         if source_id == target_id:
             flash("Source and target categories must be different.", "error")
-            return redirect(url_for("categories.categories"))
+            return redirect(url_for("categories.categories", kind=kind))
 
         merged = db_merge_categories(session["user_id"], source_id, target_id)
         if not merged:
             flash("Could not merge — please check the selected categories.", "error")
-            return redirect(url_for("categories.categories"))
+            return redirect(url_for("categories.categories", kind=kind))
 
         flash("Categories merged successfully!", "success")
-        return redirect(url_for("categories.categories"))
+        return redirect(url_for("categories.categories", kind=kind))
 
+    kind = "income" if request.args.get("kind") == "income" else "expense"
     return render_template(
         "categories/merge.html",
-        categories=db_get_user_categories(session["user_id"]),
+        categories=db_get_user_categories(session["user_id"], kind),
+        kind=kind,
     )
 
 
@@ -342,13 +362,15 @@ def categories_export():
     if redirect_resp:
         return redirect_resp
 
-    rows = db_get_categories_export(session["user_id"])
+    kind = "income" if request.args.get("kind") == "income" else "expense"
+    rows = db_get_categories_export(session["user_id"], kind)
 
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow([
         "Name", "Description", "Icon", "Color", "Created Date",
-        "Transaction Count", "Total Spent", "Average Expense",
+        "Transaction Count", "Total Income" if kind == "income" else "Total Spent",
+        "Average Income" if kind == "income" else "Average Expense",
     ])
     for row in rows:
         writer.writerow([
@@ -366,7 +388,7 @@ def categories_export():
     return Response(
         output.getvalue(),
         mimetype="text/csv",
-        headers={"Content-Disposition": "attachment; filename=spendly-categories.csv"},
+        headers={"Content-Disposition": f"attachment; filename={'spendly-income-categories.csv' if kind == 'income' else 'spendly-categories.csv'}"},
     )
 
 
@@ -377,10 +399,12 @@ def categories_analytics():
     if redirect_resp:
         return redirect_resp
 
-    stats = db_get_category_stats(session["user_id"])
-    categories = db_get_categories_export(session["user_id"])
+    kind = "income" if request.args.get("kind") == "income" else "expense"
+    stats = db_get_category_stats(session["user_id"], kind)
+    categories = db_get_categories_export(session["user_id"], kind)
     return render_template(
         "categories/analytics.html",
         stats=stats,
         categories=categories,
+        kind=kind,
     )

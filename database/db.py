@@ -63,6 +63,7 @@ DEFAULT_CATEGORIES = [
 
 # Lucide icon names offered by the category icon picker.
 CATEGORY_ICONS = [
+    "tag", "wallet", "briefcase-business", "coins",
     "utensils", "car", "bus", "receipt", "heart-pulse", "clapperboard",
     "shopping-bag", "circle-ellipsis", "home", "zap", "book-open",
     "dumbbell", "plane", "gift", "piggy-bank", "credit-card",
@@ -222,8 +223,9 @@ def init_db():
             description TEXT DEFAULT '',
             icon TEXT NOT NULL DEFAULT 'tag',
             color TEXT NOT NULL DEFAULT '#1a472a',
+            kind TEXT NOT NULL DEFAULT 'expense' CHECK (kind IN ('expense', 'income')),
             created_at TEXT DEFAULT (datetime('now')),
-            UNIQUE (user_id, name)
+            UNIQUE (user_id, kind, name)
         )
     """)
 
@@ -364,12 +366,31 @@ def init_db():
             "attachment_type": "TEXT",
             "attachment_data": "BLOB",
         },
+        "categories": {"kind": "TEXT NOT NULL DEFAULT 'expense'"},
     }
     for table, additions in columns.items():
         existing = {row["name"] for row in cursor.execute(f"PRAGMA table_info({table})")}
         for column, definition in additions.items():
             if column not in existing:
                 cursor.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+    category_schema = cursor.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'categories'").fetchone()[0]
+    if "UNIQUE (user_id, name)" in category_schema:
+        cursor.execute("ALTER TABLE categories RENAME TO categories_old")
+        cursor.execute("""CREATE TABLE categories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users(id),
+            name TEXT NOT NULL,
+            description TEXT DEFAULT '',
+            icon TEXT NOT NULL DEFAULT 'tag',
+            color TEXT NOT NULL DEFAULT '#1a472a',
+            kind TEXT NOT NULL DEFAULT 'expense' CHECK (kind IN ('expense', 'income')),
+            created_at TEXT DEFAULT (datetime('now')),
+            UNIQUE (user_id, kind, name)
+        )""")
+        cursor.execute("INSERT INTO categories (id, user_id, name, description, icon, color, kind, created_at) "
+                       "SELECT id, user_id, name, description, icon, color, kind, created_at FROM categories_old")
+        cursor.execute("DROP TABLE categories_old")
 
     from .finance import initialize_finance
     initialize_finance(cursor)
@@ -467,6 +488,9 @@ def create_user(name, email, password_hash=None, google_id=None, security_questi
             "INSERT INTO categories (user_id, name, description, icon, color) VALUES (?, ?, ?, ?, ?)",
             ((user_id, *category) for category in DEFAULT_CATEGORIES),
         )
+        conn.execute("INSERT INTO categories (user_id, name, description, icon, color, kind) "
+                     "VALUES (?, 'Other Income', 'Uncategorised income', 'wallet', '#059669', 'income')",
+                     (user_id,))
         return user_id
 
 
@@ -1718,7 +1742,7 @@ def ensure_default_categories(user_id):
 
     # Existing category names for this user.
     cursor.execute(
-        "SELECT name FROM categories WHERE user_id = ?",
+        "SELECT name FROM categories WHERE user_id = ? AND kind = 'expense'",
         (user_id,),
     )
     existing = {row["name"] for row in cursor.fetchall()}
@@ -1733,6 +1757,12 @@ def ensure_default_categories(user_id):
         if name not in existing and name not in CATEGORIES:
             inserts.append((user_id, name, "", "tag", "#6b7280"))
             existing.add(name)
+    cursor.execute("SELECT 1 FROM categories WHERE user_id = ? AND kind = 'income' AND name = 'Other Income'",
+                   (user_id,))
+    if cursor.fetchone() is None:
+        cursor.execute("INSERT INTO categories (user_id, name, description, icon, color, kind) "
+                       "VALUES (?, 'Other Income', 'Uncategorised income', 'wallet', '#059669', 'income')",
+                       (user_id,))
 
     cursor.executemany(
         "INSERT INTO categories (user_id, name, description, icon, color) "
@@ -1759,7 +1789,7 @@ def backfill_categories():
         ensure_default_categories(uid)
 
 
-def get_user_categories(user_id):
+def get_user_categories(user_id, kind="expense"):
     """Return all category rows for a user (no usage stats), ordered by name.
 
     Used for dropdowns (expense form, transactions filter, merge selects).
@@ -1768,17 +1798,17 @@ def get_user_categories(user_id):
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute(
-        "SELECT id, user_id, name, description, icon, color, created_at "
-        "FROM categories WHERE user_id = ? "
+        "SELECT id, user_id, name, description, icon, color, kind, created_at "
+        "FROM categories WHERE user_id = ? AND kind = ? "
         "ORDER BY name COLLATE NOCASE ASC",
-        (user_id,),
+        (user_id, kind),
     )
     rows = [dict(row) for row in cursor.fetchall()]
     conn.close()
     return rows
 
 
-def create_category(user_id, name, description, icon, color):
+def create_category(user_id, name, description, icon, color, kind="expense"):
     """Create a new category for a user and return its id.
 
     Raises sqlite3.IntegrityError if the name already exists for this user
@@ -1789,9 +1819,9 @@ def create_category(user_id, name, description, icon, color):
     cursor = conn.cursor()
     try:
         cursor.execute(
-            "INSERT INTO categories (user_id, name, description, icon, color) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (user_id, name, description, icon, color),
+            "INSERT INTO categories (user_id, name, description, icon, color, kind) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (user_id, name, description, icon, color, kind),
         )
         cat_id = cursor.lastrowid
         conn.commit()
@@ -1810,12 +1840,13 @@ def get_category_by_id(category_id, user_id):
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute(
-        "SELECT c.id, c.user_id, c.name, c.description, c.icon, c.color, c.created_at, "
-        "COALESCE(SUM(e.amount), 0.0) AS total_spent, "
-        "COUNT(e.id) AS transaction_count, "
-        "COALESCE(AVG(e.amount), 0.0) AS avg_expense "
+        "SELECT c.id, c.user_id, c.name, c.description, c.icon, c.color, c.kind, c.created_at, "
+        "COALESCE(SUM(e.amount), SUM(i.amount_cents) / 100.0, 0.0) AS total_spent, "
+        "COUNT(e.id) + COUNT(i.id) AS transaction_count, "
+        "COALESCE(AVG(e.amount), AVG(i.amount_cents) / 100.0, 0.0) AS avg_expense "
         "FROM categories c "
-        "LEFT JOIN expenses e ON e.user_id = c.user_id AND e.category = c.name "
+        "LEFT JOIN expenses e ON c.kind = 'expense' AND e.user_id = c.user_id AND e.category = c.name "
+        "LEFT JOIN income i ON c.kind = 'income' AND i.user_id = c.user_id AND i.category = c.name "
         "WHERE c.id = ? AND c.user_id = ? "
         "GROUP BY c.id",
         (category_id, user_id),
@@ -1841,7 +1872,7 @@ def update_category(category_id, user_id, name, description, icon, color):
     cursor = conn.cursor()
     try:
         cursor.execute(
-            "SELECT name FROM categories WHERE id = ? AND user_id = ?",
+            "SELECT name, kind FROM categories WHERE id = ? AND user_id = ?",
             (category_id, user_id),
         )
         row = cursor.fetchone()
@@ -1849,6 +1880,8 @@ def update_category(category_id, user_id, name, description, icon, color):
             return False
 
         old_name = row["name"]
+        if row["kind"] == "income" and old_name == "Other Income" and name != old_name:
+            return False
         cursor.execute(
             "UPDATE categories SET name = ?, description = ?, icon = ?, color = ? "
             "WHERE id = ? AND user_id = ?",
@@ -1858,20 +1891,20 @@ def update_category(category_id, user_id, name, description, icon, color):
 
         # Keep expenses in sync with a renamed category.
         if old_name != name:
-            cursor.execute(
-                "UPDATE expenses SET category = ? WHERE user_id = ? AND category = ?",
-                (name, user_id, old_name),
-            )
-            # Also keep the activity log coherent.
-            cursor.execute(
-                "UPDATE activities SET category = ? WHERE user_id = ? AND category = ?",
-                (name, user_id, old_name),
-            )
-
-            cursor.execute(
-                "UPDATE recurring_transactions SET category = ? WHERE user_id = ? AND category = ?",
-                (name, user_id, old_name),
-            )
+            if row["kind"] == "income":
+                cursor.execute("UPDATE income SET category = ? WHERE user_id = ? AND category = ?",
+                               (name, user_id, old_name))
+                cursor.execute("UPDATE recurring_transactions SET category = ? "
+                               "WHERE user_id = ? AND category = ? AND kind = 'income'",
+                               (name, user_id, old_name))
+            else:
+                cursor.execute("UPDATE expenses SET category = ? WHERE user_id = ? AND category = ?",
+                               (name, user_id, old_name))
+                cursor.execute("UPDATE activities SET category = ? WHERE user_id = ? AND category = ?",
+                               (name, user_id, old_name))
+                cursor.execute("UPDATE recurring_transactions SET category = ? "
+                               "WHERE user_id = ? AND category = ? AND kind = 'expense'",
+                               (name, user_id, old_name))
 
         conn.commit()
         return affected > 0
@@ -1890,7 +1923,7 @@ def delete_category(category_id, user_id, reassign=True):
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute(
-        "SELECT name FROM categories WHERE id = ? AND user_id = ?",
+        "SELECT name, kind FROM categories WHERE id = ? AND user_id = ?",
         (category_id, user_id),
     )
     row = cursor.fetchone()
@@ -1899,22 +1932,22 @@ def delete_category(category_id, user_id, reassign=True):
         return False
 
     name = row["name"]
+    if row["kind"] == "income" and name == "Other Income":
+        conn.close()
+        return False
     if reassign:
-        cursor.execute(
-            "UPDATE expenses SET category = 'Other' "
-            "WHERE user_id = ? AND category = ?",
-            (user_id, name),
-        )
-        cursor.execute(
-            "UPDATE activities SET category = 'Other' "
-            "WHERE user_id = ? AND category = ?",
-            (user_id, name),
-        )
-
-        cursor.execute(
-            "UPDATE recurring_transactions SET category = 'Other' WHERE user_id = ? AND category = ?",
-            (user_id, name),
-        )
+        if row["kind"] == "income":
+            cursor.execute("UPDATE income SET category = 'Other Income' WHERE user_id = ? AND category = ?",
+                           (user_id, name))
+            cursor.execute("UPDATE recurring_transactions SET category = 'Other Income' "
+                           "WHERE user_id = ? AND category = ? AND kind = 'income'", (user_id, name))
+        else:
+            cursor.execute("UPDATE expenses SET category = 'Other' WHERE user_id = ? AND category = ?",
+                           (user_id, name))
+            cursor.execute("UPDATE activities SET category = 'Other' WHERE user_id = ? AND category = ?",
+                           (user_id, name))
+            cursor.execute("UPDATE recurring_transactions SET category = 'Other' "
+                           "WHERE user_id = ? AND category = ? AND kind = 'expense'", (user_id, name))
 
     cursor.execute(
         "DELETE FROM categories WHERE id = ? AND user_id = ?",
@@ -1926,7 +1959,7 @@ def delete_category(category_id, user_id, reassign=True):
     return affected > 0
 
 
-def get_categories(user_id, search="", sort="name-asc", page=1, per_page=8):
+def get_categories(user_id, search="", sort="name-asc", page=1, per_page=8, kind="expense"):
     """Fetch paginated categories with usage statistics for a user.
 
     Returns a dict with items, total, pages, page, per_page, has_prev,
@@ -1937,8 +1970,10 @@ def get_categories(user_id, search="", sort="name-asc", page=1, per_page=8):
     """
     sort_sql = CATEGORY_SORT_OPTIONS.get(sort, CATEGORY_SORT_OPTIONS["name-asc"])
 
-    clauses = ["c.user_id = ?"]
-    params = [user_id]
+    source = "income" if kind == "income" else "expenses"
+    amount = "e.amount_cents / 100.0" if kind == "income" else "e.amount"
+    clauses = ["c.user_id = ?", "c.kind = ?"]
+    params = [user_id, kind]
     if search:
         clauses.append("(c.name LIKE ? OR c.description LIKE ?)")
         like = f"%{search}%"
@@ -1952,7 +1987,7 @@ def get_categories(user_id, search="", sort="name-asc", page=1, per_page=8):
     cursor.execute(
         "SELECT COUNT(DISTINCT c.id) AS total "
         "FROM categories c "
-        "LEFT JOIN expenses e ON e.user_id = c.user_id AND e.category = c.name "
+        f"LEFT JOIN {source} e ON e.user_id = c.user_id AND e.category = c.name "
         f"{where}",
         tuple(params),
     )
@@ -1964,12 +1999,12 @@ def get_categories(user_id, search="", sort="name-asc", page=1, per_page=8):
     page = max(1, min(int(page), pages))
 
     cursor.execute(
-        "SELECT c.id, c.user_id, c.name, c.description, c.icon, c.color, c.created_at, "
-        "COALESCE(SUM(e.amount), 0.0) AS total_spent, "
+        "SELECT c.id, c.user_id, c.name, c.description, c.icon, c.color, c.kind, c.created_at, "
+        f"COALESCE(SUM({amount}), 0.0) AS total_spent, "
         "COUNT(e.id) AS transaction_count, "
-        "COALESCE(AVG(e.amount), 0.0) AS avg_expense "
+        f"COALESCE(AVG({amount}), 0.0) AS avg_expense "
         "FROM categories c "
-        "LEFT JOIN expenses e ON e.user_id = c.user_id AND e.category = c.name "
+        f"LEFT JOIN {source} e ON e.user_id = c.user_id AND e.category = c.name "
         f"{where} "
         "GROUP BY c.id "
         f"ORDER BY {sort_sql} "
@@ -1995,7 +2030,7 @@ def get_categories(user_id, search="", sort="name-asc", page=1, per_page=8):
     }
 
 
-def get_category_stats(user_id):
+def get_category_stats(user_id, kind="expense"):
     """Compute the aggregate statistics for the Categories dashboard.
 
     Returns a dict with:
@@ -2015,24 +2050,26 @@ def get_category_stats(user_id):
     conn = get_db()
     cursor = conn.cursor()
 
+    source = "income" if kind == "income" else "expenses"
+    amount = "e.amount_cents / 100.0" if kind == "income" else "e.amount"
     # All categories with usage stats.
     cursor.execute(
         "SELECT c.id, c.name, c.icon, c.color, "
-        "COALESCE(SUM(e.amount), 0.0) AS total_spent, "
+        f"COALESCE(SUM({amount}), 0.0) AS total_spent, "
         "COUNT(e.id) AS transaction_count "
         "FROM categories c "
-        "LEFT JOIN expenses e ON e.user_id = c.user_id AND e.category = c.name "
-        "WHERE c.user_id = ? "
+        f"LEFT JOIN {source} e ON e.user_id = c.user_id AND e.category = c.name "
+        "WHERE c.user_id = ? AND c.kind = ? "
         "GROUP BY c.id "
         "ORDER BY total_spent DESC, c.name COLLATE NOCASE ASC",
-        (user_id,),
+        (user_id, kind),
     )
     cats = [dict(r) for r in cursor.fetchall()]
 
     # Grand total spent (all expenses).
     cursor.execute(
-        "SELECT COALESCE(SUM(amount), 0.0) AS total_spent, "
-        "COUNT(*) AS expense_count FROM expenses WHERE user_id = ?",
+        f"SELECT COALESCE(SUM({'amount_cents / 100.0' if kind == 'income' else 'amount'}), 0.0) AS total_spent, "
+        f"COUNT(*) AS expense_count FROM {source} WHERE user_id = ?",
         (user_id,),
     )
     grand = dict(cursor.fetchone())
@@ -2042,12 +2079,7 @@ def get_category_stats(user_id):
     used = [c for c in cats if c["transaction_count"] > 0]
     unused_count = total_categories - len(used)
 
-    most_used = max(cats, key=lambda c: c["transaction_count"]) if cats and cats[0]["transaction_count"] > 0 else None
-    if most_used is None:
-        # No category has transactions; fall back to None.
-        most_used = None
-    else:
-        most_used = most_used["name"]
+    most_used = max(used, key=lambda c: c["transaction_count"])["name"] if used else None
 
     highest = used[0]["name"] if used else None
 
@@ -2105,35 +2137,14 @@ def get_category_stats(user_id):
     }
 
 
-def get_categories_export(user_id):
+def get_categories_export(user_id, kind="expense"):
     """Return flat rows for CSV export: category + usage stats.
 
     Returns a list of dicts with name, description, icon, color, created_at,
     transaction_count, total_spent, avg_expense. Uses parameterized queries —
     safe from SQL injection.
     """
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute(
-        "SELECT c.name, c.description, c.icon, c.color, c.created_at, "
-        "COALESCE(SUM(e.amount), 0.0) AS total_spent, "
-        "COUNT(e.id) AS transaction_count, "
-        "COALESCE(AVG(e.amount), 0.0) AS avg_expense "
-        "FROM categories c "
-        "LEFT JOIN expenses e ON e.user_id = c.user_id AND e.category = c.name "
-        "WHERE c.user_id = ? "
-        "GROUP BY c.id "
-        "ORDER BY c.name COLLATE NOCASE ASC",
-        (user_id,),
-    )
-    rows = []
-    for row in cursor.fetchall():
-        item = dict(row)
-        item["total_spent"] = round(item["total_spent"], 2)
-        item["avg_expense"] = round(item["avg_expense"], 2)
-        rows.append(item)
-    conn.close()
-    return rows
+    return get_categories(user_id, per_page=None, kind=kind)["items"]
 
 
 def merge_categories(user_id, source_id, target_id):
@@ -2151,29 +2162,34 @@ def merge_categories(user_id, source_id, target_id):
     cursor = conn.cursor()
 
     cursor.execute(
-        "SELECT id, name FROM categories WHERE id IN (?, ?) AND user_id = ?",
+        "SELECT id, name, kind FROM categories WHERE id IN (?, ?) AND user_id = ?",
         (source_id, target_id, user_id),
     )
-    rows = {r["id"]: r["name"] for r in cursor.fetchall()}
-    if source_id not in rows or target_id not in rows:
+    rows = {r["id"]: r for r in cursor.fetchall()}
+    if source_id not in rows or target_id not in rows or rows[source_id]["kind"] != rows[target_id]["kind"]:
         conn.close()
         return False
 
-    source_name = rows[source_id]
-    target_name = rows[target_id]
+    source_name = rows[source_id]["name"]
+    target_name = rows[target_id]["name"]
+    if rows[source_id]["kind"] == "income" and source_name == "Other Income":
+        conn.close()
+        return False
 
-    cursor.execute(
-        "UPDATE expenses SET category = ? WHERE user_id = ? AND category = ?",
-        (target_name, user_id, source_name),
-    )
-    cursor.execute(
-        "UPDATE activities SET category = ? WHERE user_id = ? AND category = ?",
-        (target_name, user_id, source_name),
-    )
-    cursor.execute(
-        "UPDATE recurring_transactions SET category = ? WHERE user_id = ? AND category = ?",
-        (target_name, user_id, source_name),
-    )
+    if rows[source_id]["kind"] == "income":
+        cursor.execute("UPDATE income SET category = ? WHERE user_id = ? AND category = ?",
+                       (target_name, user_id, source_name))
+        cursor.execute("UPDATE recurring_transactions SET category = ? "
+                       "WHERE user_id = ? AND category = ? AND kind = 'income'",
+                       (target_name, user_id, source_name))
+    else:
+        cursor.execute("UPDATE expenses SET category = ? WHERE user_id = ? AND category = ?",
+                       (target_name, user_id, source_name))
+        cursor.execute("UPDATE activities SET category = ? WHERE user_id = ? AND category = ?",
+                       (target_name, user_id, source_name))
+        cursor.execute("UPDATE recurring_transactions SET category = ? "
+                       "WHERE user_id = ? AND category = ? AND kind = 'expense'",
+                       (target_name, user_id, source_name))
 
     cursor.execute(
         "DELETE FROM categories WHERE id = ? AND user_id = ?",

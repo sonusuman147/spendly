@@ -25,6 +25,13 @@
         {% endfor %}
     </select>
 </label>
+<label>Category for income
+    <select name="income_category">
+        {% for item in income_categories %}
+        <option value="{{ item.name }}" {% if rule and rule.kind == 'income' and rule.category == item.name %}selected{% endif %}>{{ item.name }}</option>
+        {% endfor %}
+    </select>
+</label>
 <label>Frequency
     <select name="frequency">
         <option value="monthly">Monthly</option>
@@ -43,6 +50,7 @@
             <h2>Income</h2>
             <form class="finance-form" action="{{ url_for('finance.income_save') }}" method="post">
                 {{ entry_fields(none, 'date') }}
+                <label>Category <select name="category">{% for item in income_categories %}<option value="{{ item.name }}">{{ item.name }}</option>{% endfor %}</select></label>
                 <button type="submit">Add income</button>
             </form>
             <h3>Income history</h3>
@@ -51,6 +59,7 @@
                 <summary>{{ entry.description }} · {{ currency_symbol }}{{ '%.2f'|format(entry.amount_cents / 100) }} · {{ entry.date|display_date }}</summary>
                 <form class="finance-form" action="{{ url_for('finance.income_save', entry_id=entry.id) }}" method="post">
                     {{ entry_fields(entry, 'date') }}
+                    <label>Category <select name="category">{% for item in income_categories %}<option value="{{ item.name }}" {% if entry.category == item.name %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
                     <button type="submit">Save changes</button>
                     <button class="finance-secondary" formaction="{{ url_for('finance.income_delete', entry_id=entry.id) }}" formnovalidate>Delete income</button>
                 </form>

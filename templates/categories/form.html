@@ -13,7 +13,7 @@
 {% endblock %}
 
 {% block head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/categories.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/categories.css') }}?v=2">
 {% endblock %}
 
 {% block content %}
@@ -36,6 +36,9 @@
 
             <form method="POST" action="{% if mode == 'add' %}{{ url_for('categories.add_category') }}{% else %}{{ url_for('categories.edit_category', category_id=category.id) }}{% endif %}">
                 <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                {% if mode == 'add' %}
+                <div class="form-group"><label for="kind">Category type</label><select class="form-input" id="kind" name="kind"><option value="expense" {% if category.kind == 'expense' %}selected{% endif %}>Expense</option><option value="income" {% if category.kind == 'income' %}selected{% endif %}>Income</option></select></div>
+                {% else %}<p class="cat-form-kind">{{ category.kind|capitalize }} category</p>{% endif %}
                 <div class="form-group">
                     <label for="name">Category name</label>
                     <input type="text" id="name" name="name"
@@ -74,13 +77,16 @@
                                 style="--swatch: {{ color }};"></button>
                         {% endfor %}
                     </div>
+                    <label for="customColor" class="cat-custom-color-label">Custom color
+                        <input type="color" id="customColor" value="{{ category.color if category else colors[0] }}" aria-label="Custom category color">
+                    </label>
                 </div>
 
                 <div class="form-actions">
                     <button type="submit" class="btn-submit">
                         {% if mode == "add" %}Add Category{% else %}Update Category{% endif %}
                     </button>
-                    <a href="{{ url_for('categories.categories') }}" class="btn-cancel">Cancel</a>
+                    <a href="{{ url_for('categories.categories', kind=category.kind) }}" class="btn-cancel">Cancel</a>
                 </div>
             </form>
         </div>
@@ -90,6 +96,6 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/categories.js') }}"></script>
+<script src="{{ url_for('static', filename='js/categories.js') }}?v=2"></script>
 {% endblock %}
 
