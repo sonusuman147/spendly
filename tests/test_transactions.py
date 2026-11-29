@@ -413,7 +413,8 @@ class TestExpenseCRUDPayment:
         assert added and added[0]["payment_method"] == "upi"
 
     def test_add_expense_defaults_payment(self, client, db):
-        """Adding an expense without a payment field should default to cash."""
+        """An omitted payment field uses the saved preference."""
+        db.update_user_settings(1, default_payment_method="card")
         with client.session_transaction() as sess:
             sess["user_id"] = 1
         client.post("/expenses/add", data={
@@ -422,7 +423,7 @@ class TestExpenseCRUDPayment:
         }, follow_redirects=False)
         expenses = db.get_expenses_by_user(1)
         added = [e for e in expenses if e["description"] == "Default pm"]
-        assert added and added[0]["payment_method"] == "cash"
+        assert added and added[0]["payment_method"] == "card"
 
     def test_edit_expense_persists_payment(self, client, db):
         """Editing an expense should keep its payment method."""

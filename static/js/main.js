@@ -132,6 +132,13 @@
     });
 
     window.Spendly = {
+        displayDate(value) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+            const [year, month, day] = value.split('-');
+            if (document.body.dataset.dateFormat === 'DD-MM-YYYY') return [day, month, year].join('-');
+            if (document.body.dataset.dateFormat === 'MM-DD-YYYY') return [month, day, year].join('-');
+            return value;
+        },
         refreshIcons() {
             window.lucide?.createIcons();
         }

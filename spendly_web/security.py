@@ -29,6 +29,14 @@ def rate_limit_requests():
     if request.method != "POST" or not current_app.config["RATE_LIMIT_ENABLED"]:
         return
     policies = {
+        "accounts.login_code": ("login-code", 10),
+        "account_security.two_factor": ("two-factor", 10),
+        "account_security.manage_email": ("verify-email", 6),
+        "settings.settings_change_password": ("password", 10),
+        "accounts.profile_change_password": ("password", 10),
+        "accounts.profile_edit": ("password", 10),
+        "settings.settings_clear_data": ("danger", 8),
+        "settings.settings_delete_account": ("danger", 8),
         "accounts.login": ("login", 15),
         "accounts.register": ("register", 10),
         "accounts.forgot_password": ("recovery", 10),
@@ -42,7 +50,8 @@ def rate_limit_requests():
     scope, limit = policy
     seconds = int(time())
     bucket = seconds // 900
-    client = str(session["user_id"]) if scope == "receipt" and "user_id" in session else request.remote_addr or "unknown"
+    subject = session.get("pending_login") if scope == "login-code" else session.get("user_id")
+    client = str(subject) if subject else request.remote_addr or "unknown"
     with closing(get_db()) as db, db:
         attempts = db.execute("""
             INSERT INTO auth_attempts (scope, client, bucket, attempts) VALUES (?, ?, ?, 1)

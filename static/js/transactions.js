@@ -29,7 +29,7 @@
     function getEl(id) { return document.getElementById(id); }
 
     function money(n) {
-        return '\u20B9' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        return (document.body.dataset.currencySymbol || '\u20B9') + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
     function escapeHtml(s) {
@@ -244,7 +244,7 @@
             '<div class="txn-modal-amount">' + money(txn.amount) + '</div>' +
             '<div class="txn-modal-detail"><span class="txn-modal-detail-label">Description</span><span class="txn-modal-detail-value">' + escapeHtml(txn.description || '—') + '</span></div>' +
             '<div class="txn-modal-detail"><span class="txn-modal-detail-label">Category</span><span class="txn-modal-detail-value"><span class="category-tag ' + categoryClass(txn.category) + '">' + escapeHtml(txn.category) + '</span></span></div>' +
-            '<div class="txn-modal-detail"><span class="txn-modal-detail-label">Date</span><span class="txn-modal-detail-value">' + escapeHtml(txn.date) + '</span></div>' +
+            '<div class="txn-modal-detail"><span class="txn-modal-detail-label">Date</span><span class="txn-modal-detail-value">' + escapeHtml(window.Spendly.displayDate(txn.date)) + '</span></div>' +
             '<div class="txn-modal-detail"><span class="txn-modal-detail-label">Payment</span><span class="txn-modal-detail-value">' + escapeHtml(payLabel(txn.payment_method)) + '</span></div>' +
             '<div class="txn-modal-detail"><span class="txn-modal-detail-label">Transaction ID</span><span class="txn-modal-detail-value">#' + txn.id + '</span></div>';
         getEl('txnModal').hidden = false;

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "goal_components.html" import money, status_label, progress, figures, activity_list, action_links %}
+{% from "goal_components.html" import money, status_label, progress, figures, activity_list, action_links with context %}
 {% block title %}{{ item.name }} · Spendly{% endblock %}
 {% block page_title %}Goal details{% endblock %}
 {% block breadcrumb %}<a href="{{ url_for('goals.goals', **query_args) }}">Goals</a>{% endblock %}
@@ -15,7 +15,7 @@
         {{ figures(item) }}
         {{ progress(item) }}
         <div class="savings-details-notes">
-            <p {% if item.overdue %}class="savings-overdue"{% endif %}>{{ "Overdue since" if item.overdue else "Deadline" }} <time datetime="{{ item.deadline }}">{{ item.deadline }}</time></p>
+            <p {% if item.overdue %}class="savings-overdue"{% endif %}>{{ "Overdue since" if item.overdue else "Deadline" }} <time datetime="{{ item.deadline }}">{{ item.deadline|display_date }}</time></p>
             {% if item.monthly is not none %}<p>Required monthly savings <strong>{{ money(item.monthly) }}</strong></p>{% endif %}
             {% if item.created_at %}<p>Created <time datetime="{{ item.created_at[:10] }}">{{ item.created_at[:10] }}</time></p>{% endif %}
         </div>

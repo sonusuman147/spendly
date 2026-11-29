@@ -3,7 +3,7 @@
 {% set app_theme = user_prefs['theme'] if user_prefs is defined and user_prefs and user_prefs.get('theme') in ['light', 'dark', 'system'] else 'dark' %}
 {% set app_accent = accent_color_name if accent_color_name is defined else 'green' %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ ui_language }}">
 <head>
     <meta charset="UTF-8">
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -24,7 +24,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/controls.css') }}?v=3">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/responsive.css') }}">
 </head>
-<body data-accent="{{ app_accent }}">
+<body data-accent="{{ app_accent }}" data-density="{{ user_prefs.interface_density if user_prefs else 'comfortable' }}" data-currency-symbol="{{ currency_symbol }}" data-date-format="{{ user_prefs.date_format if user_prefs else 'YYYY-MM-DD' }}">
 
     <!-- =============================================================== -->
     <!-- AUTHENTICATED APP SHELL — Left Sidebar Layout                    -->
@@ -51,7 +51,7 @@
             <!-- User section -->
             <div class="sidebar-user">
                 {% set shell_name = user.name if user else (session.get('user_name') or 'Account') %}
-                <div class="sidebar-avatar">{{ shell_name[:1].upper() }}{% if ' ' in shell_name %}{{ shell_name.split()[-1][:1].upper() }}{% endif %}</div>
+                <div class="sidebar-avatar">{% if has_profile_photo %}<img alt="" src="{{ url_for('account_security.avatar') }}">{% else %}{{ shell_name[:1].upper() }}{% if ' ' in shell_name %}{{ shell_name.split()[-1][:1].upper() }}{% endif %}{% endif %}</div>
                 <div class="sidebar-user-info">
                     <span class="sidebar-user-name">{{ shell_name }}</span>
                     {% if user %}
@@ -70,31 +70,31 @@
                     <li>
                         <a href="{{ url_for('overview.dashboard') }}" class="sidebar-link {% if active_endpoint == 'dashboard' %}active{% endif %}">
                             <i data-lucide="layout-dashboard" class="sidebar-link-icon"></i>
-                            <span class="sidebar-link-text">Dashboard</span>
+                            <span class="sidebar-link-text">{{ nav_labels.get('Dashboard', 'Dashboard') }}</span>
                         </a>
                     </li>
                     <li>
                         <a href="{{ url_for('ledger.list_expenses') }}" class="sidebar-link {% if active_endpoint in ['list_expenses', 'add_expense', 'edit_expense', 'delete_expense_view'] %}active{% endif %}">
                             <i data-lucide="wallet" class="sidebar-link-icon"></i>
-                            <span class="sidebar-link-text">Expenses</span>
+                            <span class="sidebar-link-text">{{ nav_labels.get('Expenses', 'Expenses') }}</span>
                         </a>
                     </li>
                     <li>
                         <a href="{{ url_for('finance.cash_flow') }}" class="sidebar-link {% if active_endpoint == 'cash_flow' %}active{% endif %}">
                             <i data-lucide="arrow-left-right" class="sidebar-link-icon"></i>
-                            <span class="sidebar-link-text">Cash flow</span>
+                            <span class="sidebar-link-text">{{ nav_labels.get('Cash flow', 'Cash flow') }}</span>
                         </a>
                     </li>
                     <li>
                         <a href="{{ url_for('ledger.transactions') }}" class="sidebar-link {% if active_endpoint == 'transactions' %}active{% endif %}">
                             <i data-lucide="arrow-left-right" class="sidebar-link-icon"></i>
-                            <span class="sidebar-link-text">Transactions</span>
+                            <span class="sidebar-link-text">{{ nav_labels.get('Transactions', 'Transactions') }}</span>
                         </a>
                     </li>
                     <li>
                         <a href="{{ url_for('categories.categories') }}" class="sidebar-link {% if active_endpoint in ['categories', 'add_category', 'view_category', 'edit_category', 'delete_category_view', 'merge_categories_view', 'categories_export', 'categories_analytics'] %}active{% endif %}">
                             <i data-lucide="tags" class="sidebar-link-icon"></i>
-                            <span class="sidebar-link-text">Categories</span>
+                            <span class="sidebar-link-text">{{ nav_labels.get('Categories', 'Categories') }}</span>
                         </a>
                     </li>
                     <li>
@@ -106,19 +106,19 @@
 <li>
                         <a href="{{ url_for('budgets.budgets') }}" class="sidebar-link {% if active_endpoint == 'budgets' %}active{% endif %}">
                             <i data-lucide="piggy-bank" class="sidebar-link-icon"></i>
-                            <span class="sidebar-link-text">Budgets</span>
+                            <span class="sidebar-link-text">{{ nav_labels.get('Budgets', 'Budgets') }}</span>
                         </a>
                     </li>
                     <li>
                         <a href="{{ url_for('goals.goals') }}" class="sidebar-link {% if request.blueprint == 'goals' %}active{% endif %}">
                             <i data-lucide="target" class="sidebar-link-icon"></i>
-                            <span class="sidebar-link-text">Goals</span>
+                            <span class="sidebar-link-text">{{ nav_labels.get('Goals', 'Goals') }}</span>
                         </a>
                     </li>
                     <li>
                         <a href="{{ url_for('settings.settings') }}" class="sidebar-link {% if active_endpoint == 'settings' %}active{% endif %}">
                             <i data-lucide="settings" class="sidebar-link-icon"></i>
-                            <span class="sidebar-link-text">Settings</span>
+                            <span class="sidebar-link-text">{{ nav_labels.get('Settings', 'Settings') }}</span>
                         </a>
                     </li>
                     <li>
@@ -207,7 +207,7 @@
                     <!-- User profile dropdown -->
                     <div class="app-profile" data-profile-dropdown>
                         <button type="button" class="app-profile-btn" data-profile-toggle aria-label="User menu" aria-expanded="false" aria-controls="appProfileMenu">
-                            <span class="app-profile-avatar">{{ shell_name[:1].upper() }}{% if ' ' in shell_name %}{{ shell_name.split()[-1][:1].upper() }}{% endif %}</span>
+                            <span class="app-profile-avatar">{% if has_profile_photo %}<img alt="" src="{{ url_for('account_security.avatar') }}">{% else %}{{ shell_name[:1].upper() }}{% if ' ' in shell_name %}{{ shell_name.split()[-1][:1].upper() }}{% endif %}{% endif %}</span>
                             <span class="app-profile-name">{{ shell_name.split()[0] }}</span>
                             <i data-lucide="chevron-down" class="app-profile-chevron"></i>
                         </button>
@@ -260,7 +260,7 @@
             document.querySelectorAll('.theme-switch input').forEach(function (input) {
                 input.addEventListener('change', function () {
                     if (!input.checked) return;
-                    localStorage.setItem('spendly-theme', input.value);
+                    const saved = document.querySelector('.theme-switch input[data-saved-theme]')?.value || {{ app_theme|tojson }};
                     fetch({{ url_for('settings.settings_theme')|tojson }}, {
                         method: 'POST',
                         headers: {
@@ -269,8 +269,14 @@
                         },
                         body: JSON.stringify({ theme: input.value }),
                         credentials: 'same-origin'
+                    }).then(function (response) {
+                        if (!response.ok || response.redirected) throw new Error('Theme save failed');
+                        document.querySelector('.theme-switch input[data-saved-theme]')?.removeAttribute('data-saved-theme');
+                        input.setAttribute('data-saved-theme', '');
+                        document.dispatchEvent(new CustomEvent('spendly-theme-saved', {detail: input.value}));
                     }).catch(function () {
-                        /* Keep the selected theme for the current page. */
+                        document.getElementById('theme-' + saved).checked = true;
+                        window.alert('Theme could not be saved.');
                     });
                 });
             });
@@ -282,7 +288,7 @@
 
 {% else %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ ui_language }}">
 <head>
     <meta charset="UTF-8">
     <meta name="csrf-token" content="{{ csrf_token() }}">

@@ -5,7 +5,7 @@
 
 {% macro entry_fields(entry, date_field) %}
 <label>Description <input name="description" required maxlength="200" value="{{ entry.description if entry else '' }}"></label>
-<label>Amount (₹) <input name="amount" type="number" min="0.01" max="1000000000" step="0.01" required value="{{ '%.2f'|format(entry.amount_cents / 100) if entry else '' }}"></label>
+<label>Amount ({{ currency_symbol }}) <input name="amount" type="number" min="0.01" max="1000000000" step="0.01" required value="{{ '%.2f'|format(entry.amount_cents / 100) if entry else '' }}"></label>
 <label>{{ 'Next date' if date_field == 'next_date' else 'Date' }} <input name="date" type="date" required value="{{ entry[date_field] if entry else today }}"></label>
 <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
 {% endmacro %}
@@ -48,7 +48,7 @@
             <h3>Income history</h3>
             {% for entry in entries %}
             <details>
-                <summary>{{ entry.description }} · ₹{{ '%.2f'|format(entry.amount_cents / 100) }} · {{ entry.date }}</summary>
+                <summary>{{ entry.description }} · {{ currency_symbol }}{{ '%.2f'|format(entry.amount_cents / 100) }} · {{ entry.date|display_date }}</summary>
                 <form class="finance-form" action="{{ url_for('finance.income_save', entry_id=entry.id) }}" method="post">
                     {{ entry_fields(entry, 'date') }}
                     <button type="submit">Save changes</button>
@@ -70,7 +70,7 @@
             <h3>Active schedules</h3>
             {% for rule in rules %}
             <details>
-                <summary>{{ rule.description }} · {{ rule.kind|capitalize }} · {{ rule.frequency }} · next {{ rule.next_date }}</summary>
+                <summary>{{ rule.description }} · {{ rule.kind|capitalize }} · {{ rule.frequency }} · next {{ rule.next_date|display_date }}</summary>
                 <form class="finance-form" action="{{ url_for('finance.recurring_save', rule_id=rule.id) }}" method="post">
                     {{ rule_fields(rule) }}
                     <button type="submit">Save changes</button>

@@ -184,7 +184,7 @@
                 <div class="summary-icon" style="background: #8b5cf6;"><i data-lucide="trending-up" width="18" height="18"></i></div>
                 <h3 class="summary-title">Total Spent</h3>
             </div>
-            <p class="summary-value">₹{{ "{:,.0f}".format(report.summary.total_spending) }}</p>
+            <p class="summary-value">{{ currency_symbol }}{{ "{:,.0f}".format(report.summary.total_spending) }}</p>
             {% set total = report.summary.total_spending %}
             {% set prev_total = report.summary.prev_total_spending %}
             {% if prev_total > 0 %}
@@ -219,7 +219,7 @@
             </div>
             <p class="summary-value">{{ report.summary.largest_expense_category }}</p>
             <div class="summary-subtext positive">
-                ₹{{ "{:,.0f}".format(report.summary.largest_expense_amount) }}
+                {{ currency_symbol }}{{ "{:,.0f}".format(report.summary.largest_expense_amount) }}
                 {% if report.summary.total_spending > 0 %}
                 ({{ (report.summary.largest_expense_amount / report.summary.total_spending * 100)|round(1) }}%)
                 {% endif %}
@@ -231,7 +231,7 @@
                 <div class="summary-icon" style="background: #f97316;"><i data-lucide="target" width="18" height="18"></i></div>
                 <h3 class="summary-title">Potential Savings</h3>
             </div>
-            <p class="summary-value">₹{{ "{:,.0f}".format(report.summary.potential_savings) }}</p>
+            <p class="summary-value">{{ currency_symbol }}{{ "{:,.0f}".format(report.summary.potential_savings) }}</p>
             <div class="summary-subtext neutral">
                 <i data-lucide="piggy-bank" width="14" height="14"></i> Est. ~11% of total
             </div>
@@ -247,7 +247,7 @@
             </div>
             <p class="summary-value">{{ report.summary.highest_month_name }}</p>
             <div class="summary-subtext neutral">
-                ₹{{ "{:,.0f}".format(report.summary.highest_month_amount) }} spent
+                {{ currency_symbol }}{{ "{:,.0f}".format(report.summary.highest_month_amount) }} spent
             </div>
         </div>
     </div>
@@ -269,7 +269,7 @@
                     <div class="legend-item">
                         <div class="legend-dot" style="background: {{ cat.color }};"></div>
                         <span class="legend-name" title="{{ cat.name }}">{{ cat.name }}</span>
-                        <span class="legend-amount">₹{{ "{:,.0f}".format(cat.value) }}</span>
+                        <span class="legend-amount">{{ currency_symbol }}{{ "{:,.0f}".format(cat.value) }}</span>
                         {% set pct = (cat.value / report.summary.total_spending * 100)|round(1) if report.summary.total_spending > 0 else 0 %}
                         <span class="legend-percent">{{ pct }}%</span>
                     </div>
@@ -331,7 +331,7 @@
                     </div>
                     <div class="rec-content">
                         <h4 class="rec-title">Cut back on {{ report.summary.largest_expense_category }}</h4>
-                        <p class="rec-text">This is your highest spending category at ₹{{ "{:,.0f}".format(report.summary.largest_expense_amount) }}.</p>
+                        <p class="rec-text">This is your highest spending category at {{ currency_symbol }}{{ "{:,.0f}".format(report.summary.largest_expense_amount) }}.</p>
                     </div>
                     <div class="rec-badge" style="background: color-mix(in srgb, #f59e0b 15%, transparent); color: #d97706;">
                         Focus
@@ -346,7 +346,7 @@
                         <p class="rec-text">Based on your cash flow, you could save up to 11% this month.</p>
                     </div>
                     <div class="rec-badge" style="background: color-mix(in srgb, #10b981 15%, transparent); color: #059669;">
-                        ₹{{ "{:,.0f}".format(report.summary.potential_savings) }}
+                        {{ currency_symbol }}{{ "{:,.0f}".format(report.summary.potential_savings) }}
                     </div>
                 </li>
                 <li class="rec-card">
@@ -355,7 +355,7 @@
                     </div>
                     <div class="rec-content">
                         <h4 class="rec-title">Set a monthly limit</h4>
-                        <p class="rec-text">Your average spending is ₹{{ "{:,.0f}".format(report.summary.avg_monthly) }} per month. Keep it below this!</p>
+                        <p class="rec-text">Your average spending is {{ currency_symbol }}{{ "{:,.0f}".format(report.summary.avg_monthly) }} per month. Keep it below this!</p>
                     </div>
                     <div class="rec-badge" style="background: color-mix(in srgb, #3b82f6 15%, transparent); color: #2563eb;">
                         Avg
@@ -414,7 +414,7 @@
             }
             
             const totalSpent = {{ report.summary.total_spending }};
-            const formattedTotal = '₹' + totalSpent.toLocaleString('en-IN');
+            const formattedTotal = '{{ currency_symbol }}' + totalSpent.toLocaleString('en-IN');
             
             new window.Chart(donutCtx, {
                 type: 'doughnut',
@@ -437,7 +437,7 @@
                         tooltip: {
                             callbacks: {
                                 label: function(context) {
-                                    return ' ₹' + context.raw.toLocaleString('en-IN');
+                                    return ' {{ currency_symbol }}' + context.raw.toLocaleString('en-IN');
                                 }
                             }
                         }
@@ -516,7 +516,7 @@
                         tooltip: {
                             callbacks: {
                                 label: function(context) {
-                                    return ' ₹' + context.raw.toLocaleString('en-IN');
+                                    return ' {{ currency_symbol }}' + context.raw.toLocaleString('en-IN');
                                 }
                             }
                         }
@@ -540,8 +540,8 @@
                                 color: textColor,
                                 font: { size: 11 },
                                 callback: function(value) {
-                                    if (value === 0) return '₹0';
-                                    return '₹' + (value / 1000) + 'K';
+                                    if (value === 0) return '{{ currency_symbol }}0';
+                                    return '{{ currency_symbol }}' + (value / 1000) + 'K';
                                 },
                                 maxTicksLimit: 5
                             },

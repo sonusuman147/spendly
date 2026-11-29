@@ -1,3 +1,7 @@
+from contextlib import closing
+from database.db import get_db, get_user_settings
+from .account_security import account_state, account_page, consume_code
+from .notifications import login_alert
 from time import time
 import sqlite3
 from flask import (
@@ -47,6 +51,44 @@ def _record_login_session(user_id):
     ip_address = request.remote_addr or ""
     db_create_user_session(user_id, token, ip_address=ip_address, user_agent=user_agent)
     return token
+
+
+def start_login(user_id, name):
+    session.clear()
+    if account_state(user_id).get("totp_secret"):
+        session["pending_login"] = user_id
+        session["pending_login_until"] = int(time()) + 300
+        return redirect(url_for("accounts.login_code"))
+    return finish_login(user_id, name)
+
+
+def finish_login(user_id, name):
+    session.clear()
+    session["user_id"] = user_id
+    session["user_name"] = name
+    _record_login_session(user_id)
+    state = account_state(user_id)
+    if state.get("verified_email"):
+        login_alert(user_id, state["verified_email"], get_user_settings(user_id))
+    flash("Welcome back!", "success")
+    return redirect(url_for("overview.dashboard"))
+
+
+@bp.route("/login/code", methods=["GET", "POST"])
+def login_code():
+    user_id = session.get("pending_login")
+    if not user_id or session.get("pending_login_until", 0) < time():
+        return redirect(url_for("accounts.login"))
+    if request.method == "POST":
+        code = request.form.get("code", "").strip()
+        with closing(get_db()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            valid = consume_code(db, user_id, code)
+        user = get_user_by_id(user_id)
+        if valid and user:
+            return finish_login(user_id, user["name"])
+        flash("Invalid or already used code.", "error")
+    return account_page("otp-login")
 
 
 def _friendly_device_label(user_agent):
@@ -161,13 +203,7 @@ def login():
             flash("Invalid email or password.", "error")
             return render_template("login.html")
 
-        # Success — start session and redirect
-        session.clear()
-        session["user_id"] = user["id"]
-        session["user_name"] = user["name"]
-        _record_login_session(user["id"])
-        flash("Welcome back!", "success")
-        return redirect(url_for("overview.dashboard"))
+        return start_login(user["id"], user["name"])
 
     return render_template("login.html")
 
@@ -204,46 +240,39 @@ def google_callback():
     email = userinfo["email"]
     name = userinfo.get("name", email.split("@")[0])
 
-    # Check if google_id already exists
     user = get_user_by_google_id(google_id)
     if user:
-        # Existing Google user — login
-        session.clear()
-        session["user_id"] = user["id"]
-        session["user_name"] = user["name"]
-        _record_login_session(user["id"])
-        flash("Welcome back!", "success")
-        return redirect(url_for("accounts.landing"))
+        if user["email"].casefold() == email.casefold():
+            mark_provider_email(user["id"], user["email"])
+        return start_login(user["id"], user["name"])
 
-    # No existing google_id — check by email
     user = get_user_by_email(email)
     if user:
-        # Existing email/password user — link google_id
+        if user.get("google_id") or account_state(user["id"]).get("verified_email") != user["email"]:
+            flash("Sign in with your password and verify your email before linking Google.", "error")
+            return redirect(url_for("accounts.login"))
         try:
             link_google_account(user["id"], google_id)
         except ValueError:
-            flash("This Google account is already linked to another user.", "error")
+            flash("This Google account could not be linked.", "error")
             return redirect(url_for("accounts.login"))
-        session.clear()
-        session["user_id"] = user["id"]
-        session["user_name"] = user["name"]
-        _record_login_session(user["id"])
-        flash("Google account linked! Welcome back.", "success")
-        return redirect(url_for("accounts.landing"))
+        return start_login(user["id"], user["name"])
 
-    # New user — create account via existing helper
     try:
         user_id = create_user(name, email, google_id=google_id)
     except sqlite3.IntegrityError:
         flash("An account with this email already exists. Please sign in.", "error")
         return redirect(url_for("accounts.login"))
+    mark_provider_email(user_id, email)
+    return start_login(user_id, name)
 
-    session.clear()
-    session["user_id"] = user_id
-    session["user_name"] = name
-    _record_login_session(user_id)
-    flash("Account created! Welcome to Spendly.", "success")
-    return redirect(url_for("accounts.landing"))
+
+def mark_provider_email(user_id, email):
+    with closing(get_db()) as db, db:
+        db.execute("""
+            INSERT INTO account_security (user_id, verified_email) VALUES (?,?)
+            ON CONFLICT(user_id) DO UPDATE SET verified_email=excluded.verified_email
+        """, (user_id, email))
 
 
 # ------------------------------------------------------------------ #
@@ -284,6 +313,8 @@ def profile_update():
         flash("Valid name and email are required.", "error")
         return redirect(url_for("overview.dashboard"))
 
+    if email != get_user_by_id(session["user_id"])["email"]:
+        return redirect(url_for("account_security.manage_email"))
     try:
         update_user_profile(session["user_id"], name, email)
     except sqlite3.IntegrityError:
@@ -304,39 +335,9 @@ def profile_change_password():
     if not session.get("user_id"):
         return redirect(url_for("accounts.login"))
 
-    current_password = request.form.get("current_password", "").strip()
-    new_password = request.form.get("new_password", "").strip()
-    confirm_new_password = request.form.get("confirm_new_password", "").strip()
+    from .settings import settings_change_password
 
-    # Validate inputs
-    if not current_password or not new_password or not confirm_new_password:
-        flash("All password fields are required.", "error")
-        return redirect(url_for("overview.dashboard"))
-
-    if new_password != confirm_new_password:
-        flash("New passwords do not match.", "error")
-        return redirect(url_for("overview.dashboard"))
-
-    if len(new_password) < 8:
-        flash("New password must be at least 8 characters.", "error")
-        return redirect(url_for("overview.dashboard"))
-
-    # Verify current password
-    user = get_user_by_id(session["user_id"])
-    if user is None:
-        session.clear()
-        return redirect(url_for("accounts.login"))
-
-    # We need the full user record with password_hash; fetch via get_user_by_email
-    full_user = get_user_by_email(user["email"])
-    if full_user is None or not check_password_hash(full_user["password_hash"], current_password):
-        flash("Current password is incorrect.", "error")
-        return redirect(url_for("overview.dashboard"))
-
-    # Update password
-    update_password(session["user_id"], generate_password_hash(new_password))
-    flash("Password changed successfully!", "success")
-    return redirect(url_for("overview.dashboard"))
+    return settings_change_password()
 
 
 @bp.route("/profile/edit", methods=["GET", "POST"])
@@ -362,10 +363,18 @@ def profile_edit():
         new_password = request.form.get("new_password", "").strip()
         confirm_new_password = request.form.get("confirm_new_password", "").strip()
 
+        if current_password or new_password or confirm_password:
+            from .settings import settings_change_password
+
+            return settings_change_password()
+
         # Validate name/email
         if not name or not email or "@" not in email:
             flash("Valid name and email are required.", "error")
             return render_template("profile_edit.html", user=user)
+
+        if email != user["email"]:
+            return redirect(url_for("account_security.manage_email"))
 
         # Update name and email
         try:
@@ -376,31 +385,7 @@ def profile_edit():
 
         session["user_name"] = name
 
-        # If password fields are provided, update password too
-        if current_password or new_password or confirm_new_password:
-            if not current_password or not new_password or not confirm_new_password:
-                flash("All password fields are required to change password.", "error")
-                return render_template("profile_edit.html", user=user)
-
-            if new_password != confirm_new_password:
-                flash("New passwords do not match.", "error")
-                return render_template("profile_edit.html", user=user)
-
-            if len(new_password) < 8:
-                flash("New password must be at least 8 characters.", "error")
-                return render_template("profile_edit.html", user=user)
-
-            # Verify current password
-            current_user = get_user_by_id(session["user_id"])
-            full_user = get_user_by_email(current_user["email"])
-            if full_user is None or not check_password_hash(full_user.get("password_hash", ""), current_password):
-                flash("Current password is incorrect.", "error")
-                return render_template("profile_edit.html", user=user)
-
-            update_password(session["user_id"], generate_password_hash(new_password))
-            flash("Profile and password updated successfully!", "success")
-        else:
-            flash("Profile updated successfully!", "success")
+        flash("Profile updated successfully!", "success")
 
         return redirect(url_for("overview.dashboard"))
 

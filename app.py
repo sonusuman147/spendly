@@ -7,9 +7,10 @@ from flask import Flask, current_app, jsonify, request
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from database.db import backfill_categories, init_db, seed_db, seed_help_content
-from spendly_web import accounts, budgets, categories, goals, finance, ledger, overview, public, receipts, settings
-from spendly_web.bootstrap import guard_revoked_session, inject_user_preferences
+from spendly_web import account_security, accounts, budgets, categories, goals, finance, ledger, overview, public, receipts, settings
+from spendly_web.bootstrap import display_date, guard_revoked_session, inject_user_preferences, track_opted_in_usage
 from spendly_web.extensions import oauth
+from spendly_web.notifications import send_notifications
 from spendly_web.security import csrf_token, protect_csrf, rate_limit_requests
 
 
@@ -47,13 +48,17 @@ def create_app(config=None):
         server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
         client_kwargs={"scope": "openid email profile"},
     )
-    for module in (accounts, public, overview, ledger, categories, budgets, goals, settings, finance, receipts):
+    for module in (accounts, public, overview, ledger, categories, budgets, goals, settings, finance, receipts, account_security):
         application.register_blueprint(module.bp)
     application.before_request(guard_revoked_session)
     application.before_request(protect_csrf)
     application.before_request(rate_limit_requests)
     application.context_processor(inject_user_preferences)
+    application.after_request(track_opted_in_usage)
+    application.jinja_env.filters["display_date"] = display_date
     application.jinja_env.globals["csrf_token"] = csrf_token
+
+    application.cli.add_command(send_notifications)
 
     @application.cli.command("init-db")
     def init_db_command():

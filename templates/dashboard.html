@@ -83,16 +83,16 @@
         <div class="profile-stats">
             <div class="stat-card">
                 <div class="stat-label">Total income</div>
-                <div class="stat-value">₹{{ "{:,.2f}".format(income) }}</div>
+                <div class="stat-value">{{ currency_symbol }}{{ "{:,.2f}".format(income) }}</div>
             </div>
             <div class="stat-card">
                 <div class="stat-label">Total spent</div>
-                <div class="stat-value">₹{{ "{:,.2f}".format(summary.total_expenses) }}</div>
+                <div class="stat-value">{{ currency_symbol }}{{ "{:,.2f}".format(summary.total_expenses) }}</div>
                 <p class="stat-note">{{ summary.expense_count }} transactions</p>
             </div>
             <div class="stat-card">
                 <div class="stat-label">Net cash flow</div>
-                <div class="stat-value">₹{{ "{:,.2f}".format(income - summary.total_expenses) }}</div>
+                <div class="stat-value">{{ currency_symbol }}{{ "{:,.2f}".format(income - summary.total_expenses) }}</div>
             </div>
             <div class="stat-card">
                 <div class="stat-label">Top category</div>
@@ -100,6 +100,7 @@
             </div>
         </div>
 
+        {% if forecast %}
         <section class="dashboard-card forecast-card" aria-labelledby="forecast-title">
             <div class="dashboard-card-header">
                 <div>
@@ -107,12 +108,12 @@
                     <p>{{ forecast.month }}</p>
                 </div>
                 {% if forecast.estimate is not none %}
-                <strong>₹{{ "{:,.2f}".format(forecast.estimate) }}</strong>
+                <strong>{{ currency_symbol }}{{ "{:,.2f}".format(forecast.estimate) }}</strong>
                 {% endif %}
             </div>
             <div class="dashboard-card-body">
                 {% if forecast.estimate is not none %}
-                <p>{{ forecast.model }} · Average backtest error ₹{{ "{:,.2f}".format(forecast.backtest_error) }}</p>
+                <p>{{ forecast.model }} · Average backtest error {{ currency_symbol }}{{ "{:,.2f}".format(forecast.backtest_error) }}</p>
                 {% else %}
                 <p>Forecasts become available after at least six completed months of spending history.</p>
                 {% endif %}
@@ -121,17 +122,19 @@
                 <div class="forecast-chart" aria-label="Spending in completed months">
                     {% for point in forecast.history %}
                     <details>
-                        <summary aria-label="{{ point.month }}, ₹{{ '%.2f'|format(point.amount) }}">
+                        <summary aria-label="{{ point.month }}, {{ currency_symbol }}{{ '%.2f'|format(point.amount) }}">
                             <span class="forecast-bar" style="--bar-size: {{ ((point.amount / peak) * 100)|round|int if peak else 0 }}%"></span>
                             <span>{{ point.month[5:] }}</span>
                         </summary>
-                        <span class="forecast-tooltip">{{ point.month }} · ₹{{ "{:,.2f}".format(point.amount) }}</span>
+                        <span class="forecast-tooltip">{{ point.month }} · {{ currency_symbol }}{{ "{:,.2f}".format(point.amount) }}</span>
                     </details>
                     {% endfor %}
                 </div>
                 {% endif %}
             </div>
         </section>
+
+        {% endif %}
 
         <!-- ============ Two-Column Dashboard ============ -->
         <div class="profile-dashboard">
@@ -163,10 +166,10 @@
                             <tbody>
                                 {% for exp in summary.recent_expenses %}
                                 <tr>
-                                    <td><span class="txn-date">{{ exp.date }}</span></td>
+                                    <td><span class="txn-date">{{ exp.date|display_date }}</span></td>
                                     <td>{{ exp.description or "—" }}</td>
                                     <td><span class="category-tag cat-{{ exp.category.lower() }}">{{ exp.category }}</span></td>
-                                    <td class="amount-col">₹{{ "%.2f"|format(exp.amount) }}</td>
+                                    <td class="amount-col">{{ currency_symbol }}{{ "%.2f"|format(exp.amount) }}</td>
                                 </tr>
                                 {% endfor %}
                             </tbody>
@@ -194,7 +197,7 @@
                         <li>
                             <a href="{{ url_for('ledger.transactions', category=cat.category, date_from=filter_start_date, date_to=filter_end_date) }}">
                                 <span>{{ cat.category }}</span>
-                                <span>₹{{ "{:,.2f}".format(cat.total) }}</span>
+                                <span>{{ currency_symbol }}{{ "{:,.2f}".format(cat.total) }}</span>
                                 <meter min="0" max="100" value="{{ share }}" aria-label="{{ cat.category }} share">{{ share }}%</meter>
                             </a>
                         </li>

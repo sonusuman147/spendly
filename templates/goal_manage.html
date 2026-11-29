@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "goal_components.html" import money %}
+{% from "goal_components.html" import money with context %}
 {% block title %}{{ title }} · Spendly{% endblock %}
 {% block page_title %}{{ title }}{% endblock %}
 {% block breadcrumb %}<a href="{{ url_for('goals.goals', **query_args) }}">Goals</a>{% endblock %}
@@ -51,13 +51,13 @@
                 {% endif %}
                 {% if operation in ("create", "edit", "target") %}
                 {% if item %}<p class="savings-muted">Already saved {{ money(item.saved_amount) }}</p>{% endif %}
-                <label>Target amount (₹) <input name="target_amount" type="number" step=".01" min=".01" max="1000000000" required value="{{ values.get('target_amount', item.target_amount if item else '') }}"></label>
+                <label>Target amount ({{ currency_symbol }}) <input name="target_amount" type="number" step=".01" min=".01" max="1000000000" required value="{{ values.get('target_amount', item.target_amount if item else '') }}"></label>
                 {% endif %}
                 {% if operation == "create" %}
-                <label>Already saved (₹) <input name="saved_amount" type="number" step=".01" min="0" max="1000000000" value="{{ values.get('saved_amount', '') }}"></label>
+                <label>Already saved ({{ currency_symbol }}) <input name="saved_amount" type="number" step=".01" min="0" max="1000000000" value="{{ values.get('saved_amount', '') }}"></label>
                 {% elif operation == "funds" %}
                 <p class="savings-muted">{{ money(item.saved_amount) }} saved · {{ money(item.remaining) }} remaining. Contributions are capped at the remaining amount.</p>
-                <label>Amount (₹) <input name="amount" type="number" step=".01" min=".01" max="1000000000" required value="{{ values.get('amount', '') }}"></label>
+                <label>Amount ({{ currency_symbol }}) <input name="amount" type="number" step=".01" min=".01" max="1000000000" required value="{{ values.get('amount', '') }}"></label>
                 {% elif operation == "delete" %}
                 <p>Permanently delete this goal? Its recorded activity will remain in your history.</p>
                 {% elif operation == "pause" %}

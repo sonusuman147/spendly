@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "goal_components.html" import money, status_label, progress, figures, activity_list, savings_icon %}
+{% from "goal_components.html" import money, status_label, progress, figures, activity_list, savings_icon with context %}
 
 {% block title %}Goals · Spendly{% endblock %}
 {% block page_title %}Goals{% endblock %}
@@ -88,7 +88,7 @@
                     {{ progress(item) }}
                     <div class="savings-card-footer">
                         <span {% if item.overdue %}class="savings-overdue"{% endif %}>
-                            {{ "Overdue since" if item.overdue else "Deadline" }} <time datetime="{{ item.deadline }}">{{ item.deadline }}</time>
+                            {{ "Overdue since" if item.overdue else "Deadline" }} <time datetime="{{ item.deadline }}">{{ item.deadline|display_date }}</time>
                         </span>
                         <a href="{{ url_for('goals.goal_details', goal_id=item.id, **query_args) }}" aria-label="View details for {{ item.name }}">View details <span aria-hidden="true">→</span></a>
                     </div>

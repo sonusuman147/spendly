@@ -114,7 +114,7 @@
                 <span class="stat-change positive">Limit</span>
             </div>
             <div class="stat-label">Monthly Budget</div>
-            <div class="stat-value" data-stat="totalBudget">₹{{ "%.2f"|format(s.total_budget) }}</div>
+            <div class="stat-value" data-stat="totalBudget">{{ currency_symbol }}{{ "%.2f"|format(s.total_budget) }}</div>
             <div class="stat-delta">across {{ budget.budgets|length }} active budget{{ 's' if budget.budgets|length != 1 else '' }}</div>
         </div>
         <div class="stat-card bgt-stat-card">
@@ -123,7 +123,7 @@
                 <span class="stat-change negative">Spent</span>
             </div>
             <div class="stat-label">Total Spent</div>
-            <div class="stat-value" data-stat="totalSpent">₹{{ "%.2f"|format(s.total_spent) }}</div>
+            <div class="stat-value" data-stat="totalSpent">{{ currency_symbol }}{{ "%.2f"|format(s.total_spent) }}</div>
             <div class="stat-delta" data-stat="spentPct">{{ "%.1f"|format(s.pct) }}% of budget used</div>
         </div>
         <div class="stat-card bgt-stat-card">
@@ -132,8 +132,8 @@
                 <span class="stat-change success">Left</span>
             </div>
             <div class="stat-label">Remaining</div>
-            <div class="stat-value" data-stat="remaining">₹{{ "%.2f"|format(s.remaining) }}</div>
-            <div class="stat-delta" data-stat="daily">₹{{ "%.2f"|format(s.daily) }} / day left</div>
+            <div class="stat-value" data-stat="remaining">{{ currency_symbol }}{{ "%.2f"|format(s.remaining) }}</div>
+            <div class="stat-delta" data-stat="daily">{{ currency_symbol }}{{ "%.2f"|format(s.daily) }} / day left</div>
         </div>
         <div class="stat-card bgt-stat-card">
             <div class="stat-card-top">
@@ -181,9 +181,9 @@
                             <div class="budget-progress-fill{% if b.status_key == 'over' %} is-over{% endif %}" data-fill data-pct="{{ [b.pct, 100]|min }}"></div>
                         </div>
                         <div class="budget-progress-meta">
-                            <span class="budget-progress-spent"><strong>₹{{ "%.2f"|format(b.spent) }}</strong> of ₹{{ "%.2f"|format(b.limit) }}</span>
+                            <span class="budget-progress-spent"><strong>{{ currency_symbol }}{{ "%.2f"|format(b.spent) }}</strong> of {{ currency_symbol }}{{ "%.2f"|format(b.limit) }}</span>
                             <span class="budget-progress-left{% if b.remaining < 0 %} is-neg{% endif %}">
-                                {% if b.remaining < 0 %}₹{{ "%.2f"|format(b.remaining|abs) }} over{% else %}₹{{ "%.2f"|format(b.remaining) }} left{% endif %}
+                                {% if b.remaining < 0 %}{{ currency_symbol }}{{ "%.2f"|format(b.remaining|abs) }} over{% else %}{{ currency_symbol }}{{ "%.2f"|format(b.remaining) }} left{% endif %}
                             </span>
                         </div>
                         <div>
@@ -225,11 +225,11 @@
                                 {% set chart_max = (max_val * 1.1) if max_val > 0 else 1 %}
                                 <div class="budget-bar-col">
                                     <div class="budget-bar-pair">
-                                        <div class="budget-bar" style="height: {{ [4, (m.budget / chart_max * 100)]|max }}%;" title="Budget: ₹{{ '%.2f'|format(m.budget) }}">
-                                            <span class="budget-bar-tooltip">Budget ₹{{ "%.2f"|format(m.budget) }}</span>
+                                        <div class="budget-bar" style="height: {{ [4, (m.budget / chart_max * 100)]|max }}%;" title="Budget: {{ currency_symbol }}{{ '%.2f'|format(m.budget) }}">
+                                            <span class="budget-bar-tooltip">Budget {{ currency_symbol }}{{ "%.2f"|format(m.budget) }}</span>
                                         </div>
-                                        <div class="budget-bar is-actual{% if m.actual > m.budget %} is-over{% endif %}" style="height: {{ [4, (m.actual / chart_max * 100)]|max }}%;" title="Actual: ₹{{ '%.2f'|format(m.actual) }}">
-                                            <span class="budget-bar-tooltip">Actual ₹{{ "%.2f"|format(m.actual) }}</span>
+                                        <div class="budget-bar is-actual{% if m.actual > m.budget %} is-over{% endif %}" style="height: {{ [4, (m.actual / chart_max * 100)]|max }}%;" title="Actual: {{ currency_symbol }}{{ '%.2f'|format(m.actual) }}">
+                                            <span class="budget-bar-tooltip">Actual {{ currency_symbol }}{{ "%.2f"|format(m.actual) }}</span>
                                         </div>
                                     </div>
                                     <div class="budget-bar-label">{{ m.label }}</div>
@@ -245,7 +245,7 @@
                             <summary>View chart values</summary>
                             <dl>
                                 {% for month in budget.monthly_trend %}
-                                <div><dt>{{ month.label }}</dt><dd>Budget ₹{{ "%.2f"|format(month.budget) }} · Actual ₹{{ "%.2f"|format(month.actual) }}</dd></div>
+                                <div><dt>{{ month.label }}</dt><dd>Budget {{ currency_symbol }}{{ "%.2f"|format(month.budget) }} · Actual {{ currency_symbol }}{{ "%.2f"|format(month.actual) }}</dd></div>
                                 {% endfor %}
                             </dl>
                         </details>
@@ -272,7 +272,7 @@
                         <div class="budget-donut-wrap" data-category-donut>
                             <div class="budget-donut" data-category-donut-ring style="background: conic-gradient({{ ns.stops | join(', ') }});">
                                 <div class="budget-donut-center">
-                                    <span class="budget-donut-total" data-category-donut-total>₹{{ "%.0f"|format(s.total_budget) }}</span>
+                                    <span class="budget-donut-total" data-category-donut-total>{{ currency_symbol }}{{ "%.0f"|format(s.total_budget) }}</span>
                                     <span class="budget-donut-label">Total budget</span>
                                 </div>
                             </div>
@@ -283,7 +283,7 @@
                                     <span class="budget-legend-dot" style="background: {{ d.color }};"></span>
                                     <span class="budget-legend-name">{{ d.name }}</span>
                                     <span class="budget-legend-pct">{{ "%.0f"|format(pct) }}%</span>
-                                    <span class="budget-legend-amount">₹{{ "%.2f"|format(d.limit) }}</span>
+                                    <span class="budget-legend-amount">{{ currency_symbol }}{{ "%.2f"|format(d.limit) }}</span>
                                 </li>
                                 {% endfor %}
                             </ul>
@@ -330,10 +330,10 @@
                                         </div>
                                     </td>
                                     <td><span class="budget-period-tag">{{ b.period }}</span></td>
-                                    <td class="amount-col">₹{{ "%.2f"|format(b.limit) }}</td>
-                                    <td class="amount-col{% if b.status_key == 'over' %} budget-table-amount-neg{% endif %}">₹{{ "%.2f"|format(b.spent) }}</td>
+                                    <td class="amount-col">{{ currency_symbol }}{{ "%.2f"|format(b.limit) }}</td>
+                                    <td class="amount-col{% if b.status_key == 'over' %} budget-table-amount-neg{% endif %}">{{ currency_symbol }}{{ "%.2f"|format(b.spent) }}</td>
                                     <td class="amount-col{% if b.remaining < 0 %} budget-table-amount-neg{% endif %}">
-                                        {% if b.remaining < 0 %}-₹{{ "%.2f"|format(b.remaining|abs) }}{% else %}₹{{ "%.2f"|format(b.remaining) }}{% endif %}
+                                        {% if b.remaining < 0 %}-{{ currency_symbol }}{{ "%.2f"|format(b.remaining|abs) }}{% else %}{{ currency_symbol }}{{ "%.2f"|format(b.remaining) }}{% endif %}
                                     </td>
                                     <td>
                                         <div class="budget-table-progress">
@@ -475,7 +475,7 @@
                                 <p class="budget-timeline-text">
                                     <strong>{{ act.category or 'Budget' }}</strong>
                                     {% if act.description %} — {{ act.description }}{% endif %}
-                                    {% if act.amount %} of ₹{{ "%.2f"|format(act.amount) }}{% endif %}
+                                    {% if act.amount %} of {{ currency_symbol }}{{ "%.2f"|format(act.amount) }}{% endif %}
                                 </p>
                                 <div class="budget-timeline-meta">{{ act.time_label }}</div>
                             </div>
@@ -513,7 +513,7 @@
                             </select>
                         </label>
                         <label class="bgt-filter-field">
-                            <span class="bgt-filter-label">Monthly Limit (₹)</span>
+                            <span class="bgt-filter-label">Monthly Limit ({{ currency_symbol }})</span>
                             <input type="number" name="limit_amount" id="budgetFormLimit" class="filter-input" placeholder="5000" min="1" max="999999999" step="any" required>
                         </label>
                     </div>

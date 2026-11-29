@@ -42,3 +42,29 @@ Keep SQLite for the current single-host deployment. The expense and activity ind
 The migration requires adapting the storage layer. It uses SQLite placeholders and row factories, text dates and SQLite date functions, SQLite schema introspection, `lastrowid`, and the recurring job's `BEGIN IMMEDIATE`. In PostgreSQL, use typed dates, identity columns with `RETURNING`, and transactional row locking for recurring jobs. Preserve IDs, password and recovery hashes, foreign keys, and timestamps. Decide how to convert existing floating-point expenses before introducing fixed-precision storage across the original ledger.
 
 Rehearse a copy with the full route and database suite and validate row counts, sums per user, foreign keys, sequence values, time-zone behavior, and concurrent recurring jobs. Measure read and write latency against the indexed SQLite baseline. Plan a write freeze for the final export and import and retain the old database until the new deployment passes reconciliation and sign-in checks. This release does not change the database engine.
+
+## Account email and notifications
+
+Configure these values in the service environment and in the scheduled job environment. Store the SMTP password in your secret manager.
+
+| Setting | Purpose |
+| --- | --- |
+| `SPENDLY_PUBLIC_URL` | Public HTTPS origin used in verification links, such as `https://spendly.example`. |
+| `SPENDLY_SMTP_HOST` | SMTP service hostname. |
+| `SPENDLY_SMTP_PORT` | Defaults to 587 for STARTTLS. Port 465 uses implicit TLS. |
+| `SPENDLY_SMTP_FROM` | Sender address authorized by the SMTP provider. |
+| `SPENDLY_SMTP_USERNAME`, `SPENDLY_SMTP_PASSWORD` | Credentials for providers that require SMTP authentication. |
+
+Sign-in alerts are sent after full authentication. Users verify their address before receiving email. The scheduled command sends enabled reminders, budget threshold alerts, achieved goal milestones, and weekly summaries. Run it daily using the same database and service configuration.
+
+```bash
+venv/bin/python -m flask --app app send-notifications
+```
+
+Send an optional announcement only to users who opted into product updates. Reuse the campaign identifier when retrying delivery.
+
+```bash
+venv/bin/python -m flask --app app send-notifications --campaign release-2026-11 --announcement "Spendly now supports scheduled reminders."
+```
+
+Authenticator enrollment uses the app's signing key to encrypt stored setup keys. Keep the production key stable across workers and restarts. Before rotating it, plan for users to sign in with a recovery code and re-enroll. Existing accounts with the former two-factor preference need to complete authenticator enrollment. Settings records anonymous usage as daily route counts with no account, IP address, or device identifier in the usage table. Currency preferences change display labels and do not convert historical amounts.

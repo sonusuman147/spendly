@@ -156,7 +156,7 @@ class TestSettingsPage:
         # Select/radio server-side rendering of persisted values.
         assert 'value="USD" selected' in html
         assert 'value="light" checked' in html
-        assert 'name="settings_accent" value="blue" checked' in html
+        assert 'name="accent_color" value="blue" checked' in html
 
 
 # =================================================================== #
@@ -180,14 +180,14 @@ class TestSettingsSave:
         self._login(client)
         resp = client.post("/settings/save", data={
             "name": "Updated Name",
-            "email": "new@spendly.com",
+            "email": "demo@spendly.com",
             "phone": "+91 1111111111",
             "bio": "New bio",
         })
         assert resp.status_code == 302
         user = db.get_user_by_id(1)
         assert user["name"] == "Updated Name"
-        assert user["email"] == "new@spendly.com"
+        assert user["email"] == "demo@spendly.com"
         assert user["phone"] == "+91 1111111111"
         assert user["bio"] == "New bio"
 
@@ -225,7 +225,7 @@ class TestSettingsSave:
         assert s["budget_alert_threshold"] == 70
         assert s["theme"] == "system"
         assert s["accent_color"] == "purple"
-        assert s["two_factor_enabled"] == 1
+        assert s["two_factor_enabled"] == 0
         assert s["login_alerts_enabled"] == 0
         assert s["expense_reminders_enabled"] == 1
         assert s["goal_milestones_enabled"] == 0
@@ -249,8 +249,8 @@ class TestSettingsSave:
         assert s["currency"] == "INR"
         assert s["theme"] == "dark"
         assert s["budget_alert_threshold"] == 80
-        # two_factor_enabled is a valid boolean so it should save.
-        assert s["two_factor_enabled"] == 1
+        # Enrollment cannot be enabled through a preferences POST.
+        assert s["two_factor_enabled"] == 0
 
     def test_save_cannot_take_another_users_email(self, client, db):
         """Updating to an existing email should flash an error and not save."""
@@ -261,7 +261,7 @@ class TestSettingsSave:
             "email": "second@example.com",
         }, follow_redirects=True)
         assert resp.status_code == 200
-        assert "already registered" in resp.get_data(as_text=True)
+        assert "Verify email to change" in resp.get_data(as_text=True)
         assert db.get_user_by_id(1)["email"] == "demo@spendly.com"
         assert db.get_user_by_id(user2_id)["email"] == "second@example.com"
 
@@ -325,7 +325,7 @@ class TestSettingsReset:
         assert resp.status_code == 302
         s = db.get_user_settings(1)
         assert s["currency"] == "INR"
-        assert s["theme"] == "dark"
+        assert s["theme"] == "light"
 
     def test_reset_requires_auth(self, client):
         resp = client.post("/settings/reset")
@@ -369,7 +369,7 @@ class TestClearData:
 
     def test_clear_data(self, client, db):
         self._login(client)
-        resp = client.post("/settings/clear-data")
+        resp = client.post("/settings/clear-data", data={"password": "demo123", "confirmation": "CLEAR"})
         assert resp.status_code == 302
         assert db.get_user_by_id(1) is not None
         assert db.get_expenses_by_user(1) == []
@@ -390,7 +390,7 @@ class TestDeleteAccount:
 
     def test_delete_account(self, client, db):
         self._login(client)
-        resp = client.post("/settings/delete-account", follow_redirects=True)
+        resp = client.post("/settings/delete-account", data={"password": "demo123", "confirmation": "DELETE"}, follow_redirects=True)
         assert resp.status_code == 200
         assert db.get_user_by_id(1) is None
 
@@ -513,7 +513,7 @@ class TestAppearanceAppliedAcrossPages:
         # Header theme switch reflects the saved theme...
         assert 'id="theme-light" value="light" checked' in html
         # ...settings theme radio reflects it...
-        assert 'name="settings_theme" value="light" checked' in html
+        assert 'name="theme" value="light" checked' in html
         # ...accent is applied to <body>.
         assert 'data-accent="blue"' in html
 
