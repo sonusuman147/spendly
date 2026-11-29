@@ -3,7 +3,7 @@
 {% block title %}{{ item.name }} · Spendly{% endblock %}
 {% block page_title %}Goal details{% endblock %}
 {% block breadcrumb %}<a href="{{ url_for('goals.goals', **query_args) }}">Goals</a>{% endblock %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/goals.css') }}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/goals.css') }}?v=2">{% endblock %}
 {% block content %}
 <div class="savings-page savings-narrow">
     <a class="savings-back" href="{{ url_for('goals.goals', **query_args) }}">← Back to goals</a>
