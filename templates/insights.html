@@ -393,7 +393,7 @@
         
         // --- 1. Donut Chart ---
         const donutCtx = document.getElementById('categoryDonutChart');
-        if (donutCtx) {
+        if (window.Chart && donutCtx) {
             const rawCatData = {{ report.category_breakdown | tojson | safe }} || [];
             // We'll show top 6 and group the rest into "Others" to keep chart clean
             let plotLabels = [];
@@ -416,7 +416,7 @@
             const totalSpent = {{ report.summary.total_spending }};
             const formattedTotal = '₹' + totalSpent.toLocaleString('en-IN');
             
-            new Chart(donutCtx, {
+            new window.Chart(donutCtx, {
                 type: 'doughnut',
                 data: {
                     labels: plotLabels,
@@ -475,7 +475,7 @@
         
         // --- 2. Line Chart ---
         const lineCtx = document.getElementById('trendLineChart');
-        if (lineCtx) {
+        if (window.Chart && lineCtx) {
             const rawTrendData = {{ report.monthly_trend | tojson | safe }} || [];
             const trendLabels = rawTrendData.map(t => t.label);
             const trendData = rawTrendData.map(t => t.amount);
@@ -489,7 +489,7 @@
             const textColor = getComputedStyle(document.body).getPropertyValue('--text-muted').trim() || '#666';
             const gridColor = getComputedStyle(document.body).getPropertyValue('--border-color').trim() || '#e5e7eb';
             
-            new Chart(lineCtx, {
+            new window.Chart(lineCtx, {
                 type: 'line',
                 data: {
                     labels: trendLabels.length ? trendLabels : ['No Data'],

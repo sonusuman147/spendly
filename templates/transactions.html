@@ -196,7 +196,7 @@
 
             <!-- ============ Transactions Table (server-rendered) ============ -->
             <div class="txn-table-card">
-                <div class="txn-table-scroll">
+                <div class="txn-table-scroll" data-table-scroll tabindex="0" role="region" aria-label="Transactions">
                     <table class="txn-table">
                         <thead>
                             <tr>
@@ -336,7 +336,6 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/transactions.js') }}"></script>
 <script>
     // Pass server-rendered data to the frontend module.
     // URL builders are generated with url_for() so internal links are never hardcoded.
@@ -353,5 +352,6 @@
         }
     };
 </script>
+<script src="{{ url_for('static', filename='js/transactions.js') }}"></script>
 {% endblock %}
 

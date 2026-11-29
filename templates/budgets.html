@@ -241,6 +241,14 @@
                                 <span class="report-bars-legend-item"><span class="report-bars-legend-dot is-prev"></span>Actual</span>
                             </div>
                         </div>
+                        <details class="budget-chart-data">
+                            <summary>View chart values</summary>
+                            <dl>
+                                {% for month in budget.monthly_trend %}
+                                <div><dt>{{ month.label }}</dt><dd>Budget ₹{{ "%.2f"|format(month.budget) }} · Actual ₹{{ "%.2f"|format(month.actual) }}</dd></div>
+                                {% endfor %}
+                            </dl>
+                        </details>
                     </div>
                 </div>
 
@@ -298,7 +306,7 @@
                 </div>
                 <div class="dashboard-card-body">
                     {% if budget.budgets %}
-                    <div class="budget-table-scroll" data-budget-table>
+                    <div class="budget-table-scroll" data-table-scroll tabindex="0" role="region" aria-label="Budget breakdown" data-budget-table>
                         <table class="budget-table">
                             <thead>
                                 <tr>

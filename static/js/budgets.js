@@ -205,6 +205,12 @@
             });
         });
 
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape' && getEl('.budget-modal:not([hidden])')) {
+                closeAllModals();
+            }
+        });
+
         // Quick action: edit first budget
         var editFirst = getEl('[data-budget-edit-first]');
         if (editFirst) {

@@ -1492,33 +1492,6 @@ button { font-family: var(--font-body); }
     .app-content { padding: 1.5rem 1.5rem 2.5rem; }
 }
 
-/* Tablet — collapse sidebar to icons by default */
-@media (max-width: 992px) {
-    .app-shell[data-sidebar="expanded"] .app-sidebar {
-        width: var(--sidebar-width-collapsed);
-    }
-    .app-shell[data-sidebar="expanded"] .app-main {
-        margin-left: var(--sidebar-width-collapsed);
-    }
-    .app-shell[data-sidebar="expanded"] .sidebar-logo-text,
-    .app-shell[data-sidebar="expanded"] .sidebar-user-info,
-    .app-shell[data-sidebar="expanded"] .sidebar-link-text,
-    .app-shell[data-sidebar="expanded"] .sidebar-badge,
-    .app-shell[data-sidebar="expanded"] .sidebar-copy,
-    .app-shell[data-sidebar="expanded"] .sidebar-nav-label {
-        opacity: 0;
-        pointer-events: none;
-    }
-    .app-shell[data-sidebar="expanded"] .sidebar-user {
-        justify-content: center;
-        padding: 0.9rem 0.25rem;
-    }
-    .app-shell[data-sidebar="expanded"] .sidebar-link { justify-content: center; padding: 0.6rem 0; }
-    .app-shell[data-sidebar="expanded"] .sidebar-logo { justify-content: center; }
-    .app-shell[data-sidebar="expanded"] .sidebar-nav-label { height: 0; margin: 0; overflow: hidden; }
-    .app-shell[data-sidebar="expanded"] .sidebar-copy { display: none; }
-}
-
 @media (max-width: 768px) {
     /* Mobile — sidebar becomes a drawer */
     .app-sidebar {
@@ -1533,7 +1506,7 @@ button { font-family: var(--font-body); }
         width: var(--sidebar-width) !important;
     }
 
-    .app-shell.sidebar-open .app-sidebar {
+    .app-shell.sidebar-open[data-sidebar] .app-sidebar {
         transform: translateX(0);
     }
 
@@ -1577,7 +1550,6 @@ button { font-family: var(--font-body); }
 }
 
 @media (max-width: 600px) {
-    .nav-links a:not(.nav-cta) { display: none; }
     .hero { padding: 3rem 1rem 2rem; }
 }
 
