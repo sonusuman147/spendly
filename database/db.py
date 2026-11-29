@@ -357,6 +357,13 @@ def init_db():
             "bio": "TEXT DEFAULT ''",
         },
         "expenses": {"payment_method": "TEXT NOT NULL DEFAULT 'cash'"},
+        "support_tickets": {
+            "contact_name": "TEXT",
+            "contact_email": "TEXT",
+            "attachment_name": "TEXT",
+            "attachment_type": "TEXT",
+            "attachment_data": "BLOB",
+        },
     }
     for table, additions in columns.items():
         existing = {row["name"] for row in cursor.execute(f"PRAGMA table_info({table})")}
@@ -3274,7 +3281,8 @@ def search_help(q):
     }
 
 
-def create_support_ticket(user_id, subject, category, message, priority="normal"):
+def create_support_ticket(user_id, subject, category, message, priority="normal",
+                          contact_name=None, contact_email=None, attachment=None):
     """Create a new support ticket and return its id.
 
     Generates a unique ticket number (SLY-XXXX). The initial user message is
@@ -3283,23 +3291,20 @@ def create_support_ticket(user_id, subject, category, message, priority="normal"
     """
     conn = get_db()
     cursor = conn.cursor()
-    # Generate a unique ticket number based on MAX(id) — a COUNT-based number
-    # could collide with an existing ticket_no after tickets are deleted.
-    cursor.execute("SELECT COALESCE(MAX(id), 0) AS max_id FROM support_tickets")
-    max_id = cursor.fetchone()["max_id"]
-    while True:
-        ticket_no = f"SLY-{1000 + max_id + 1}"
-        cursor.execute("SELECT 1 FROM support_tickets WHERE ticket_no = ?", (ticket_no,))
-        if cursor.fetchone() is None:
-            break
-        max_id += 1
-
+    # A temporary unique value lets SQLite allocate the ID atomically.
+    import secrets
+    temporary_no = secrets.token_hex(16)
     cursor.execute(
-        "INSERT INTO support_tickets (user_id, ticket_no, subject, category, priority, message, status) "
-        "VALUES (?, ?, ?, ?, ?, ?, 'open')",
-        (user_id, ticket_no, subject, category, priority, message),
+        "INSERT INTO support_tickets (user_id, ticket_no, subject, category, priority, message, status, "
+        "contact_name, contact_email, attachment_name, attachment_type, attachment_data) "
+        "VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)",
+        (user_id, temporary_no, subject, category, priority, message, contact_name, contact_email,
+         attachment[0] if attachment else None, attachment[1] if attachment else None,
+         attachment[2] if attachment else None),
     )
     ticket_id = cursor.lastrowid
+    cursor.execute("UPDATE support_tickets SET ticket_no = ? WHERE id = ?",
+                   (f"SLY-{1000 + ticket_id}", ticket_id))
 
     # Store the initial message as a conversation entry.
     cursor.execute(

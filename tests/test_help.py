@@ -430,3 +430,61 @@ class TestDataLifecycle:
 
         assert db.delete_user_account(temp_id) is True
         assert db.get_ticket_by_id(t_id, temp_id) is None
+
+
+def test_ticket_details_and_screenshot_are_owner_scoped(client, db):
+    from io import BytesIO
+    from PIL import Image
+
+    image = BytesIO()
+    Image.new("RGB", (2, 2), "red").save(image, format="PNG")
+    with client.session_transaction() as sess:
+        sess["user_id"] = 1
+    response = client.post("/help/tickets", data={
+        "topic": "bug", "subject": "The report page is blank",
+        "message": "The reports page goes blank after selecting a month.",
+        "full_name": "Demo User", "email": "demo@spendly.com",
+        "screenshot": (BytesIO(image.getvalue()), "screen.png"),
+    }, headers={"Accept": "application/json"})
+    assert response.status_code == 200
+    ticket_id = response.json["ticket_id"]
+    details = client.get(f"/help/tickets/{ticket_id}")
+    assert details.json["ticket"]["ticket_no"] == response.json["ticket_no"]
+    assert details.json["has_attachment"] is True
+    assert len(details.json["messages"]) == 1
+    screenshot = client.get(f"/help/tickets/{ticket_id}/screenshot")
+    assert screenshot.status_code == 200
+    assert screenshot.mimetype == "image/png"
+    assert screenshot.data == image.getvalue()
+
+    connection = db.get_db()
+    connection.execute(
+        "INSERT INTO ticket_messages (ticket_id, user_id, author, body, is_staff) "
+        "VALUES (?, ?, ?, ?, 1)",
+        (ticket_id, 1, "Support", "Please retry the report export."),
+    )
+    connection.commit()
+    connection.close()
+    replies = client.get(f"/help/tickets/{ticket_id}").json["messages"]
+    assert replies[-1]["body"] == "Please retry the report export."
+    assert replies[-1]["is_staff"] == 1
+
+    other_user = db.create_user("Other", "other-help@example.com", "hash")
+    with client.session_transaction() as sess:
+        sess["user_id"] = other_user
+    assert client.get(f"/help/tickets/{ticket_id}").status_code == 404
+    assert client.get(f"/help/tickets/{ticket_id}/screenshot").status_code == 404
+
+
+def test_reject_non_image_screenshot(client):
+    from io import BytesIO
+
+    with client.session_transaction() as sess:
+        sess["user_id"] = 1
+    response = client.post("/help/tickets", data={
+        "topic": "technical", "subject": "Attachment check",
+        "message": "The page did not load on my phone.",
+        "screenshot": (BytesIO(b"not an image"), "fake.png"),
+    }, headers={"Accept": "application/json"})
+    assert response.status_code == 400
+    assert "valid image" in response.json["error"]

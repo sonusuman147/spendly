@@ -929,3 +929,39 @@
     .help-status-pill { width: 100%; justify-content: center; }
     .report-toast { left: 1rem; right: 1rem; bottom: 1rem; justify-content: center; }
 }
+/* Help center content and support request controls. */
+.help-section { max-width: 90rem; margin-inline: auto; }
+.help-section [hidden] { display: none !important; }
+.help-search-wrap { margin-bottom: 1rem; }
+.help-topic-chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.5rem; }
+.help-card { min-width: 0; padding: 1rem; }
+.help-card summary { cursor: pointer; list-style: none; }
+.help-card summary::-webkit-details-marker { display: none; }
+.help-card > p { margin: .8rem 0 0; line-height: 1.6; }
+.help-action-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; }
+.help-action { display: flex; align-items: center; gap: .6rem; min-width: 0; padding: 1rem; background: var(--paper-card); color: var(--ink); border: 1px solid var(--border); border-radius: .8rem; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+.help-action:hover { border-color: var(--accent); transform: translateY(-2px); }
+.help-action svg { width: 1.1rem; height: 1.1rem; color: var(--accent); flex: none; }
+.help-form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.help-form-group { min-width: 0; margin-bottom: .75rem; }
+.help-form-group :is(input, select, textarea) { width: 100%; min-width: 0; margin-top: .35rem; }
+.help-form-group input[type=file] { height: auto; }
+.help-form-error { display: block; color: var(--danger); }
+.help-modal-open { overflow: hidden; }
+.help-ticket-reply { padding: .8rem; border: 1px solid var(--border); border-radius: .7rem; background: var(--paper); overflow-wrap: anywhere; }
+.help-ticket-reply p { white-space: pre-wrap; margin: .4rem 0 0; }
+.help-ticket-detail { overflow-wrap: anywhere; }
+@media (max-width: 40rem) { .help-form-row { grid-template-columns: 1fr; gap: 0; } .help-section { min-width: 0; } }
+@media (prefers-reduced-motion: reduce) { .help-action:hover { transform: none; } }
+
+/* The help dialogs use the shared modal markup without loading Transactions CSS. */
+.help-modal { position: fixed; inset: 0; z-index: 400; display: grid; place-items: center; padding: 1rem; }
+.help-modal .txn-modal-backdrop { position: absolute; inset: 0; background: rgb(10 14 20 / .65); backdrop-filter: blur(3px); }
+.help-modal .txn-modal-panel { position: relative; width: min(100%, 36rem); max-height: min(90vh, 52rem); overflow-y: auto; background: var(--paper-card); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+.help-modal .txn-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--border); }
+.help-modal .txn-modal-title { margin: 0; font-size: 1.15rem; color: var(--ink); }
+.help-modal .txn-modal-close { display: grid; place-items: center; width: 2rem; height: 2rem; border: 0; border-radius: .5rem; background: var(--paper); color: var(--ink); cursor: pointer; }
+.help-modal .txn-modal-body { padding: 1.25rem; }
+.help-modal .txn-modal-body > form { display: grid; }
+.help-modal .txn-modal-body > form .help-form-group { color: var(--ink-soft); font-size: .84rem; font-weight: 600; }
+.help-ticket-status-progress { background: var(--accent-light); color: var(--accent); }
