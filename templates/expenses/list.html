@@ -59,11 +59,11 @@
             <tbody>
                 {% for exp in expenses %}
                 <tr>
-                    <td><span class="expense-date">{{ exp.date }}</span></td>
+                    <td><span class="expense-date">{{ exp.date|display_date }}</span></td>
                     <td>{{ exp.description or "—" }}</td>
                     <td><span class="category-tag cat-{{ exp.category.lower() }}">{{ exp.category }}</span></td>
                     <td><span class="pay-badge pay-{{ exp.payment_method }}">{{ exp.payment_method|capitalize }}</span></td>
-                    <td class="amount-col">₹{{ "%.2f"|format(exp.amount) }}</td>
+                    <td class="amount-col">{{ currency_symbol }}{{ "%.2f"|format(exp.amount) }}</td>
                     <td class="actions-col">
                         <a href="{{ url_for('ledger.edit_expense', id=exp.id) }}" class="btn-action">
                             <i data-lucide="pencil" width="14" height="14"></i>

@@ -1,5 +1,11 @@
+import re
+from contextlib import closing
+
+from database.db import get_db, DEFAULT_USER_SETTINGS
+from .account_security import account_state, consume_code, email_available, password_verified
+from .notifications import mail_configured
+from .settings_exports import attachment, personal_backup, portable_export, spreadsheet_safe
 from database.finance import income_entries, recurring_rules
-import sqlite3
 from flask import (
     render_template,
     request,
@@ -9,19 +15,15 @@ from flask import (
     url_for,
     jsonify,
 )
-from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.security import generate_password_hash
 from database.db import (
-    get_user_by_email,
     get_user_by_id,
-    update_user_profile,
-    update_password,
     get_expenses_by_user as db_get_expenses_by_user,
     get_categories_export as db_get_categories_export,
     get_budget_data as db_get_budget_data,
     get_user_goals as db_get_user_goals,
     get_user_settings as db_get_user_settings,
     update_user_settings as db_update_user_settings,
-    reset_user_settings as db_reset_user_settings,
     clear_user_data as db_clear_user_data,
     delete_user_account as db_delete_user_account,
     SETTINGS_CURRENCIES,
@@ -84,6 +86,9 @@ def settings():
     return render_template(
         "settings.html",
         user=user,
+        security_state=account_state(session["user_id"]),
+        mail_ready=mail_configured(),
+        email_ready=email_available(),
         settings=user_settings,
         active_sessions=active_sessions,
         currencies=SETTINGS_CURRENCIES,
@@ -110,57 +115,58 @@ def settings_save():
         return redirect_resp
 
     user_id = session["user_id"]
+    user = get_user_by_id(user_id)
+    name = request.form.get("name", user["name"]).strip()
+    phone = request.form.get("phone", user["phone"] or "").strip()
+    bio = request.form.get("bio", user["bio"] or "").strip()
+    email = request.form.get("email", user["email"])
+    if email != user["email"]:
+        flash("Use Verify email to change your sign-in address.", "error")
+        return redirect(url_for("account_security.manage_email"))
+    if (not 1 <= len(name) <= 100 or len(bio) > 500
+            or (phone and (not re.fullmatch(r"\+?[0-9(). -]{5,29}", phone)
+                           or not 5 <= sum(c.isdigit() for c in phone) <= 15))):
+        flash("Enter a name of up to 100 characters, a valid phone number and a bio of up to 500 characters.", "error")
+        return redirect(url_for(".settings"))
 
-    # --- Update profile (name/email/phone/bio) ---
-    name = request.form.get("name", "").strip()
-    email = request.form.get("email", "").strip()
-    phone = request.form.get("phone", "").strip()
-    bio = request.form.get("bio", "").strip()
-
-    if name and email and "@" in email:
+    choices = {
+        "currency": SETTINGS_CURRENCIES, "date_format": SETTINGS_DATE_FORMATS,
+        "language": SETTINGS_LANGUAGES, "week_start": SETTINGS_WEEK_STARTS,
+        "default_payment_method": SETTINGS_PAYMENT_METHODS, "theme": SETTINGS_THEMES,
+        "accent_color": SETTINGS_ACCENT_COLORS, "interface_density": SETTINGS_DENSITIES,
+    }
+    updates = {}
+    for key, valid_values in choices.items():
+        if key in request.form:
+            if request.form[key] not in valid_values:
+                flash("Choose valid settings before saving.", "error")
+                return redirect(url_for(".settings"))
+            updates[key] = request.form[key]
+    if "budget_alert_threshold" in request.form:
         try:
-            update_user_profile(
-                user_id,
-                name,
-                email,
-                phone=phone,
-                bio=bio,
-            )
-            session["user_name"] = name
-        except sqlite3.IntegrityError:
-            flash("Email is already registered by another user.", "error")
-            return redirect(url_for("settings.settings"))
+            threshold = int(request.form["budget_alert_threshold"])
+            if not 1 <= threshold <= 100:
+                raise ValueError
+        except ValueError:
+            flash("Budget alert threshold must be between 1 and 100.", "error")
+            return redirect(url_for(".settings"))
+        updates["budget_alert_threshold"] = threshold
 
-    # --- Update settings ---
-    settings_updates = {}
-    for field in [
-        "currency", "date_format", "language", "week_start",
-        "default_payment_method", "theme", "accent_color", "interface_density",
-    ]:
-        value = request.form.get(field, "").strip()
-        if value:
-            settings_updates[field] = value
-
-    # Budget alert threshold (integer 1-100)
-    threshold_raw = request.form.get("budget_alert_threshold", "").strip()
-    if threshold_raw:
-        settings_updates["budget_alert_threshold"] = threshold_raw
-
-    # Toggle fields (checkboxes send "on" when checked)
-    for field in [
-        "two_factor_enabled", "login_alerts_enabled",
-        "expense_reminders_enabled", "budget_alerts_enabled",
-        "goal_milestones_enabled", "weekly_summary_enabled",
-        "product_updates_enabled", "personalised_insights_enabled",
-        "anonymous_usage_enabled",
-    ]:
-        # Checkbox present means "on", absent means "off"
-        settings_updates[field] = 1 if request.form.get(field) == "on" else 0
-
-    db_update_user_settings(user_id, **settings_updates)
-
-    flash("Settings saved successfully!", "success")
-    return redirect(url_for("settings.settings"))
+    toggles = (
+        "login_alerts_enabled", "expense_reminders_enabled", "budget_alerts_enabled",
+        "goal_milestones_enabled", "weekly_summary_enabled", "product_updates_enabled",
+        "personalised_insights_enabled", "anonymous_usage_enabled",
+    )
+    for key in toggles:
+        if key in request.form or request.form.get("complete_settings") == "1":
+            updates[key] = request.form.get(key) == "on"
+    with closing(get_db()) as db, db:
+        db.execute("UPDATE users SET name=?, phone=?, bio=? WHERE id=?", (name, phone, bio, user_id))
+        if updates:
+            db_update_user_settings(user_id, connection=db, **updates)
+    session["user_name"] = name
+    flash("Settings saved.", "success")
+    return redirect(url_for(".settings"))
 
 
 @bp.route("/settings/theme", methods=["POST"])
@@ -177,8 +183,9 @@ def settings_theme():
         return redirect_resp
 
     if request.is_json:
-        data = request.get_json(silent=True) or {}
-        theme = (data.get("theme") or "").strip().lower()
+        data = request.get_json(silent=True)
+        raw = data.get("theme") if isinstance(data, dict) else None
+        theme = raw.strip().lower() if isinstance(raw, str) else ""
     else:
         theme = request.form.get("theme", "").strip().lower()
 
@@ -244,7 +251,7 @@ def settings_change_password():
     user_id = session["user_id"]
     current_password = request.form.get("current_password", "").strip()
     new_password = request.form.get("new_password", "").strip()
-    confirm_password = request.form.get("confirm_password", "").strip()
+    confirm_password = request.form.get("confirm_password", request.form.get("confirm_new_password", "")).strip()
 
     if not current_password or not new_password or not confirm_password:
         flash("All password fields are required.", "error")
@@ -258,18 +265,16 @@ def settings_change_password():
         flash("New password must be at least 8 characters.", "error")
         return redirect(url_for("settings.settings"))
 
-    # Verify current password
-    user = get_user_by_id(user_id)
-    if user is None:
-        session.clear()
-        return redirect(url_for("accounts.login"))
-
-    full_user = get_user_by_email(user["email"])
-    if full_user is None or not check_password_hash(full_user.get("password_hash", ""), current_password):
-        flash("Current password is incorrect.", "error")
-        return redirect(url_for("settings.settings"))
-
-    update_password(user_id, generate_password_hash(new_password))
+    if len(new_password) > 1024:
+        flash("New password is too long.", "error")
+        return redirect(url_for(".settings"))
+    with closing(get_db()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        if not password_verified(user_id, current_password, db):
+            flash("Current password is incorrect.", "error")
+            return redirect(url_for(".settings"))
+        db.execute("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(new_password), user_id))
+        db.execute("UPDATE user_sessions SET revoked=1 WHERE user_id=? AND token<>?", (user_id, session.get("session_id", "")))
     flash("Password changed successfully!", "success")
     return redirect(url_for("settings.settings"))
 
@@ -281,7 +286,8 @@ def settings_reset():
     if redirect_resp:
         return redirect_resp
 
-    db_reset_user_settings(session["user_id"])
+    keys = ("currency", "date_format", "language", "week_start", "default_payment_method", "budget_alert_threshold")
+    db_update_user_settings(session["user_id"], **{key: DEFAULT_USER_SETTINGS[key] for key in keys})
     flash("Settings reset to defaults.", "success")
     return redirect(url_for("settings.settings"))
 
@@ -299,8 +305,19 @@ def settings_export():
 
     user_id = session["user_id"]
 
-    output = io.StringIO()
-    writer = csv.writer(output)
+    kind = request.args.get("format", "csv")
+    if kind in {"personal", "backup"}:
+        return personal_backup(user_id, archive=kind == "backup")
+    if kind not in {"csv", "xlsx", "pdf"}:
+        from flask import abort
+        abort(404)
+    rows = []
+
+    class ReportRows:
+        def writerow(self, row):
+            rows.append([spreadsheet_safe(value) for value in row])
+
+    writer = ReportRows()
 
     # --- Transactions ---
     writer.writerow(["=== TRANSACTIONS ==="])
@@ -380,12 +397,28 @@ def settings_export():
             rule["frequency"], f"{rule['amount_cents'] / 100:.2f}",
         ])
 
-    from flask import Response
-    return Response(
-        output.getvalue(),
-        mimetype="text/csv",
-        headers={"Content-Disposition": "attachment; filename=spendly-data-export.csv"},
-    )
+    if kind != "csv":
+        return portable_export(rows, kind)
+    output = io.StringIO()
+    csv.writer(output).writerows(rows)
+    return attachment(output.getvalue(), "text/csv", "spendly-data-export.csv")
+
+
+def confirm_destructive(word):
+    user_id = session["user_id"]
+    if request.form.get("confirmation") != word:
+        flash(f"Type {word} to confirm this action.", "error")
+        return False
+    with closing(get_db()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        if not password_verified(user_id, request.form.get("password", ""), db):
+            flash("Current password is incorrect.", "error")
+            return False
+        row = db.execute("SELECT totp_secret FROM account_security WHERE user_id=?", (user_id,)).fetchone()
+        if row and row[0] and not consume_code(db, user_id, request.form.get("code", "").strip()):
+            flash("Enter a valid authenticator or recovery code.", "error")
+            return False
+    return True
 
 
 @bp.route("/settings/clear-data", methods=["POST"])
@@ -399,6 +432,8 @@ def settings_clear_data():
     if redirect_resp:
         return redirect_resp
 
+    if not confirm_destructive("CLEAR"):
+        return redirect(url_for(".settings"))
     counts = db_clear_user_data(session["user_id"])
     total = sum(counts.values())
     flash(f"Cleared {total} record(s) from your account.", "success")
@@ -418,6 +453,8 @@ def settings_delete_account():
         return redirect_resp
 
     user_id = session["user_id"]
+    if not confirm_destructive("DELETE"):
+        return redirect(url_for(".settings"))
     deleted = db_delete_user_account(user_id)
     if not deleted:
         flash("Could not delete the account. Please try again.", "error")

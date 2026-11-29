@@ -21,16 +21,20 @@
     <!-- ============ Page Header ============ -->
     <div class="settings-header">
         <div class="settings-header-copy">
-            <h1 class="settings-title">Settings</h1>
-            <p class="settings-subtitle">Manage your account, preferences, security, and data — all in one place.</p>
+            <p class="settings-subtitle">Manage your profile, preferences and account security.</p>
         </div>
         <div class="settings-header-actions">
-            <button type="button" class="btn-settings-save" data-settings-save>
+            <button type="submit" form="settingsForm" class="btn-settings-save" data-settings-save>
                 <i data-lucide="save" width="18" height="18"></i>
                 Save Changes
             </button>
         </div>
     </div>
+
+    <form id="settingsForm" method="post" action="{{ url_for('settings.settings_save') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="complete_settings" value="1">
+    </form>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% if messages %}
@@ -136,10 +140,13 @@
                     <div class="settings-profile-grid">
                         <div class="settings-avatar-col">
                             <div class="settings-avatar-wrap">
-                                <div class="settings-avatar" data-settings-avatar>{{ user.name[:1].upper() }}{% if ' ' in user.name %}{{ user.name.split()[-1][:1].upper() }}{% endif %}</div>
-                                <button type="button" class="settings-avatar-btn" data-avatar-upload aria-label="Change avatar">
-                                    <i data-lucide="camera" class="settings-icon-sm"></i>
-                                </button>
+                                <div class="settings-avatar" data-settings-avatar>{% if security_state.avatar %}<img src="{{ url_for('account_security.avatar') }}" alt="Profile photo">{% else %}{{ user.name[:1].upper() }}{% if ' ' in user.name %}{{ user.name.split()[-1][:1].upper() }}{% endif %}{% endif %}</div>
+                                <form action="{{ url_for('account_security.avatar') }}" method="post" enctype="multipart/form-data" class="settings-photo">
+                                    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                                    <label class="settings-label" for="accountPhoto">Profile photo</label>
+                                    <input id="accountPhoto" type="file" name="avatar" accept="image/jpeg,image/png,image/webp" required>
+                                    <button class="btn-settings-ghost" type="submit">Upload photo</button>
+                                </form>
                             </div>
                             <div class="settings-avatar-name">{{ user.name }}</div>
                             <div class="settings-avatar-member">Member since {{ user.member_since }}</div>
@@ -150,14 +157,14 @@
                                     <label for="settings_name" class="settings-label">Full name</label>
                                     <div class="settings-input-wrap">
                                         <i data-lucide="person" class="settings-input-icon"></i>
-                                        <input type="text" id="settings_name" name="name" class="settings-input" value="{{ user.name }}" required>
+                                        <input type="text" id="settings_name" form="settingsForm" name="name" class="settings-input" value="{{ user.name }}" maxlength="100" required>
                                     </div>
                                 </div>
                                 <div class="settings-field-group">
                                     <label for="settings_email" class="settings-label">Email address</label>
                                     <div class="settings-input-wrap">
                                         <i data-lucide="mail" class="settings-input-icon"></i>
-                                        <input type="email" id="settings_email" name="email" class="settings-input" value="{{ user.email }}" required>
+                                        <input type="email" id="settings_email" name="email" class="settings-input" value="{{ user.email }}" readonly>
                                     </div>
                                 </div>
                             </div>
@@ -166,20 +173,21 @@
                                     <label for="settings_phone" class="settings-label">Phone number</label>
                                     <div class="settings-input-wrap">
                                         <i data-lucide="phone" class="settings-input-icon"></i>
-                                        <input type="tel" id="settings_phone" name="phone" class="settings-input" value="{{ user.phone or '' }}" placeholder="+91 98765 43210">
+                                        <input type="tel" id="settings_phone" form="settingsForm" name="phone" class="settings-input" value="{{ user.phone or '' }}" placeholder="+91 98765 43210">
                                     </div>
                                 </div>
                                 <div class="settings-field-group">
                                     <label for="settings_bio" class="settings-label">Bio</label>
                                     <div class="settings-input-wrap">
                                         <i data-lucide="align-left" class="settings-input-icon"></i>
-                                        <input type="text" id="settings_bio" name="bio" class="settings-input" value="{{ user.bio or '' }}" placeholder="Tell us a little about yourself">
+                                        <input type="text" id="settings_bio" form="settingsForm" name="bio" class="settings-input" value="{{ user.bio or '' }}" maxlength="500" placeholder="Tell us a little about yourself">
                                     </div>
                                 </div>
                             </div>
                             <div class="settings-note">
                                 <i data-lucide="shield-check" class="settings-note-icon"></i>
-                                <span>Your email address is used to log in and receive important account notifications.</span>
+                                <span>{{ "Verified email" if security_state.verified_email == user.email else "Email unverified" }}.
+                                    <a href="{{ url_for('account_security.manage_email') }}">Verify or change email</a></span>
                             </div>
                         </div>
                     </div>
@@ -201,7 +209,7 @@
                     <div class="settings-field-row">
                         <div class="settings-field-group">
                             <label for="settings_currency" class="settings-label">Currency</label>
-                            <select id="settings_currency" name="currency" class="settings-select">
+                            <select id="settings_currency" form="settingsForm" name="currency" class="settings-select">
                                 <option value="INR" {% if settings.currency == 'INR' %}selected{% endif %}>₹ — Indian Rupee (INR)</option>
                                 <option value="USD" {% if settings.currency == 'USD' %}selected{% endif %}>$ — US Dollar (USD)</option>
                                 <option value="EUR" {% if settings.currency == 'EUR' %}selected{% endif %}>€ — Euro (EUR)</option>
@@ -212,7 +220,7 @@
                         </div>
                         <div class="settings-field-group">
                             <label for="settings_date_format" class="settings-label">Date format</label>
-                            <select id="settings_date_format" name="date_format" class="settings-select">
+                            <select id="settings_date_format" form="settingsForm" name="date_format" class="settings-select">
                                 <option value="DD-MM-YYYY" {% if settings.date_format == 'DD-MM-YYYY' %}selected{% endif %}>DD-MM-YYYY</option>
                                 <option value="MM-DD-YYYY" {% if settings.date_format == 'MM-DD-YYYY' %}selected{% endif %}>MM-DD-YYYY</option>
                                 <option value="YYYY-MM-DD" {% if settings.date_format == 'YYYY-MM-DD' %}selected{% endif %}>YYYY-MM-DD</option>
@@ -222,7 +230,7 @@
                     <div class="settings-field-row">
                         <div class="settings-field-group">
                             <label for="settings_language" class="settings-label">Language</label>
-                            <select id="settings_language" name="language" class="settings-select">
+                            <select id="settings_language" form="settingsForm" name="language" class="settings-select">
                                 <option value="en" {% if settings.language == 'en' %}selected{% endif %}>English</option>
                                 <option value="hi" {% if settings.language == 'hi' %}selected{% endif %}>हिन्दी (Hindi)</option>
                                 <option value="bn" {% if settings.language == 'bn' %}selected{% endif %}>বাংলা (Bengali)</option>
@@ -232,7 +240,7 @@
                         </div>
                         <div class="settings-field-group">
                             <label for="settings_week_start" class="settings-label">Week starts on</label>
-                            <select id="settings_week_start" name="week_start" class="settings-select">
+                            <select id="settings_week_start" form="settingsForm" name="week_start" class="settings-select">
                                 <option value="monday" {% if settings.week_start == 'monday' %}selected{% endif %}>Monday</option>
                                 <option value="sunday" {% if settings.week_start == 'sunday' %}selected{% endif %}>Sunday</option>
                                 <option value="saturday" {% if settings.week_start == 'saturday' %}selected{% endif %}>Saturday</option>
@@ -244,13 +252,13 @@
                             <label for="settings_budget_alert" class="settings-label">Budget alert threshold</label>
                             <div class="settings-input-wrap">
                                 <i data-lucide="gauge" class="settings-input-icon"></i>
-                                <input type="number" id="settings_budget_alert" name="budget_alert" class="settings-input" value="{{ settings.budget_alert_threshold }}" min="1" max="100" step="5">
+                                <input type="number" id="settings_budget_alert" form="settingsForm" name="budget_alert_threshold" class="settings-input" value="{{ settings.budget_alert_threshold }}" min="1" max="100" step="1">
                             </div>
                             <span class="settings-hint">Notify me when a budget reaches this % of its limit.</span>
                         </div>
                         <div class="settings-field-group">
                             <label for="settings_default_payment" class="settings-label">Default payment method</label>
-                            <select id="settings_default_payment" name="default_payment" class="settings-select">
+                            <select id="settings_default_payment" form="settingsForm" name="default_payment_method" class="settings-select">
                                 <option value="upi" {% if settings.default_payment_method == 'upi' %}selected{% endif %}>UPI</option>
                                 <option value="card" {% if settings.default_payment_method == 'card' %}selected{% endif %}>Card</option>
                                 <option value="cash" {% if settings.default_payment_method == 'cash' %}selected{% endif %}>Cash</option>
@@ -262,7 +270,7 @@
                     <div class="settings-note">
                         <i data-lucide="rotate-ccw" class="settings-note-icon"></i>
                         <span>Reset all preference fields to their default values.</span>
-                        <button type="button" class="btn-settings-ghost btn-settings-reset" data-settings-reset>
+                        <button type="button" class="btn-settings-ghost btn-settings-reset" data-settings-reset="{{ url_for('settings.settings_reset') }}">
                             <i data-lucide="rotate-ccw" class="settings-icon-sm"></i>
                             Reset to defaults
                         </button>
@@ -307,10 +315,7 @@
                                 <p class="settings-security-desc">Add an extra layer of security with a one-time code on sign-in.</p>
                             </div>
                         </div>
-                        <label class="settings-toggle">
-                            <input type="checkbox" {% if settings.two_factor_enabled %}checked{% endif %} data-settings-toggle>
-                            <span class="settings-toggle-track"></span>
-                        </label>
+                        <a class="btn-settings" href="{{ url_for('account_security.two_factor') }}">{{ "Manage" if security_state.totp_secret else "Set up" }}</a>
                     </div>
 
                     <!-- Active Sessions -->
@@ -338,7 +343,7 @@
                             </div>
                         </div>
                         <label class="settings-toggle">
-                            <input type="checkbox" {% if settings.login_alerts_enabled %}checked{% endif %} data-settings-toggle>
+                            <input type="checkbox" form="settingsForm" name="login_alerts_enabled" aria-label="Login alerts" {% if settings.login_alerts_enabled %}checked{% endif %} data-settings-toggle>
                             <span class="settings-toggle-track"></span>
                         </label>
                     </div>
@@ -357,6 +362,9 @@
                     </div>
                 </div>
                 <div class="settings-card-body">
+                    {% if not mail_ready or security_state.verified_email != user.email %}
+                    <p class="settings-note">Email delivery requires a verified address and a configured mail service. Your choices are saved either way.</p>
+                    {% endif %}
                     <div class="settings-notif-row">
                         <div class="settings-notif-left">
                             <div class="settings-notif-icon"><i data-lucide="receipt" class="settings-icon-sm"></i></div>
@@ -366,7 +374,7 @@
                             </div>
                         </div>
                         <label class="settings-toggle">
-                            <input type="checkbox" {% if settings.expense_reminders_enabled %}checked{% endif %} data-settings-toggle>
+                            <input type="checkbox" form="settingsForm" name="expense_reminders_enabled" aria-label="Expense reminders" {% if settings.expense_reminders_enabled %}checked{% endif %} data-settings-toggle>
                             <span class="settings-toggle-track"></span>
                         </label>
                     </div>
@@ -379,7 +387,7 @@
                             </div>
                         </div>
                         <label class="settings-toggle">
-                            <input type="checkbox" {% if settings.budget_alerts_enabled %}checked{% endif %} data-settings-toggle>
+                            <input type="checkbox" form="settingsForm" name="budget_alerts_enabled" aria-label="Budget alerts" {% if settings.budget_alerts_enabled %}checked{% endif %} data-settings-toggle>
                             <span class="settings-toggle-track"></span>
                         </label>
                     </div>
@@ -392,7 +400,7 @@
                             </div>
                         </div>
                         <label class="settings-toggle">
-                            <input type="checkbox" {% if settings.goal_milestones_enabled %}checked{% endif %} data-settings-toggle>
+                            <input type="checkbox" form="settingsForm" name="goal_milestones_enabled" aria-label="Goal milestones" {% if settings.goal_milestones_enabled %}checked{% endif %} data-settings-toggle>
                             <span class="settings-toggle-track"></span>
                         </label>
                     </div>
@@ -405,7 +413,7 @@
                             </div>
                         </div>
                         <label class="settings-toggle">
-                            <input type="checkbox" {% if settings.weekly_summary_enabled %}checked{% endif %} data-settings-toggle>
+                            <input type="checkbox" form="settingsForm" name="weekly_summary_enabled" aria-label="Weekly summary" {% if settings.weekly_summary_enabled %}checked{% endif %} data-settings-toggle>
                             <span class="settings-toggle-track"></span>
                         </label>
                     </div>
@@ -418,7 +426,7 @@
                             </div>
                         </div>
                         <label class="settings-toggle">
-                            <input type="checkbox" {% if settings.product_updates_enabled %}checked{% endif %} data-settings-toggle>
+                            <input type="checkbox" form="settingsForm" name="product_updates_enabled" aria-label="Product updates" {% if settings.product_updates_enabled %}checked{% endif %} data-settings-toggle>
                             <span class="settings-toggle-track"></span>
                         </label>
                     </div>
@@ -439,7 +447,7 @@
                 <div class="settings-card-body">
                     <div class="settings-theme-grid">
                         <label class="settings-theme-card">
-                            <input type="radio" name="settings_theme" value="light" {% if settings.theme == 'light' %}checked{% endif %} data-settings-theme>
+                            <input type="radio" form="settingsForm" name="theme" value="light" {% if settings.theme == 'light' %}checked{% endif %} data-settings-theme>
                             <span class="settings-theme-preview settings-theme-preview-light">
                                 <span class="settings-theme-preview-bar"></span>
                                 <span class="settings-theme-preview-card"></span>
@@ -451,7 +459,7 @@
                             </span>
                         </label>
                         <label class="settings-theme-card">
-                            <input type="radio" name="settings_theme" value="dark" {% if settings.theme == 'dark' %}checked{% endif %} data-settings-theme>
+                            <input type="radio" form="settingsForm" name="theme" value="dark" {% if settings.theme == 'dark' %}checked{% endif %} data-settings-theme>
                             <span class="settings-theme-preview settings-theme-preview-dark">
                                 <span class="settings-theme-preview-bar"></span>
                                 <span class="settings-theme-preview-card"></span>
@@ -463,7 +471,7 @@
                             </span>
                         </label>
                         <label class="settings-theme-card">
-                            <input type="radio" name="settings_theme" value="system" {% if settings.theme == 'system' %}checked{% endif %} data-settings-theme>
+                            <input type="radio" form="settingsForm" name="theme" value="system" {% if settings.theme == 'system' %}checked{% endif %} data-settings-theme>
                             <span class="settings-theme-preview settings-theme-preview-system">
                                 <span class="settings-theme-preview-bar"></span>
                                 <span class="settings-theme-preview-card"></span>
@@ -480,30 +488,30 @@
                             <label for="settings_accent" class="settings-label">Accent colour</label>
                             <div class="settings-accent-row">
                                 <label class="settings-accent-swatch" title="Spendly Green">
-                                    <input type="radio" name="settings_accent" value="green" {% if settings.accent_color == 'green' %}checked{% endif %}>
+                                    <input type="radio" form="settingsForm" name="accent_color" value="green" {% if settings.accent_color == 'green' %}checked{% endif %}>
                                     <span class="settings-accent-dot" style="--swatch: #1a472a;"></span>
                                 </label>
                                 <label class="settings-accent-swatch" title="Ocean Blue">
-                                    <input type="radio" name="settings_accent" value="blue" {% if settings.accent_color == 'blue' %}checked{% endif %}>
+                                    <input type="radio" form="settingsForm" name="accent_color" value="blue" {% if settings.accent_color == 'blue' %}checked{% endif %}>
                                     <span class="settings-accent-dot" style="--swatch: #2563eb;"></span>
                                 </label>
                                 <label class="settings-accent-swatch" title="Royal Purple">
-                                    <input type="radio" name="settings_accent" value="purple" {% if settings.accent_color == 'purple' %}checked{% endif %}>
+                                    <input type="radio" form="settingsForm" name="accent_color" value="purple" {% if settings.accent_color == 'purple' %}checked{% endif %}>
                                     <span class="settings-accent-dot" style="--swatch: #7c3aed;"></span>
                                 </label>
                                 <label class="settings-accent-swatch" title="Warm Amber">
-                                    <input type="radio" name="settings_accent" value="amber" {% if settings.accent_color == 'amber' %}checked{% endif %}>
+                                    <input type="radio" form="settingsForm" name="accent_color" value="amber" {% if settings.accent_color == 'amber' %}checked{% endif %}>
                                     <span class="settings-accent-dot" style="--swatch: #d97706;"></span>
                                 </label>
                                 <label class="settings-accent-swatch" title="Rose Pink">
-                                    <input type="radio" name="settings_accent" value="rose" {% if settings.accent_color == 'rose' %}checked{% endif %}>
+                                    <input type="radio" form="settingsForm" name="accent_color" value="rose" {% if settings.accent_color == 'rose' %}checked{% endif %}>
                                     <span class="settings-accent-dot" style="--swatch: #db2777;"></span>
                                 </label>
                             </div>
                         </div>
                         <div class="settings-field-group">
                             <label for="settings_density" class="settings-label">Interface density</label>
-                            <select id="settings_density" name="density" class="settings-select">
+                            <select id="settings_density" form="settingsForm" name="interface_density" class="settings-select">
                                 <option value="comfortable" {% if settings.interface_density == 'comfortable' %}selected{% endif %}>Comfortable</option>
                                 <option value="compact" {% if settings.interface_density == 'compact' %}selected{% endif %}>Compact</option>
                             </select>
@@ -533,7 +541,7 @@
                             </div>
                         </div>
                         <label class="settings-toggle">
-                            <input type="checkbox" {% if settings.personalised_insights_enabled %}checked{% endif %} data-settings-toggle>
+                            <input type="checkbox" form="settingsForm" name="personalised_insights_enabled" aria-label="Personalised insights" {% if settings.personalised_insights_enabled %}checked{% endif %} data-settings-toggle>
                             <span class="settings-toggle-track"></span>
                         </label>
                     </div>
@@ -546,7 +554,7 @@
                             </div>
                         </div>
                         <label class="settings-toggle">
-                            <input type="checkbox" {% if settings.anonymous_usage_enabled %}checked{% endif %} data-settings-toggle>
+                            <input type="checkbox" form="settingsForm" name="anonymous_usage_enabled" aria-label="Anonymous usage" {% if settings.anonymous_usage_enabled %}checked{% endif %} data-settings-toggle>
                             <span class="settings-toggle-track"></span>
                         </label>
                     </div>
@@ -558,23 +566,10 @@
                                 <p class="settings-data-desc">Get a copy of all your personal data stored in Spendly.</p>
                             </div>
                         </div>
-                        <button type="button" class="btn-settings" data-data-download>
+                        <a class="btn-settings" href="{{ url_for('settings.settings_export', format='personal') }}">
                             <i data-lucide="download" class="settings-icon-sm"></i>
                             Download
-                        </button>
-                    </div>
-                    <div class="settings-data-row">
-                        <div class="settings-data-left">
-                            <div class="settings-data-icon"><i data-lucide="trash-2" class="settings-icon-sm"></i></div>
-                            <div class="settings-data-copy">
-                                <h3 class="settings-data-title">Delete My Data</h3>
-                                <p class="settings-data-desc">Permanently erase all your transactions, budgets, and goals.</p>
-                            </div>
-                        </div>
-                        <button type="button" class="btn-settings-danger" data-data-delete>
-                            <i data-lucide="trash-2" class="settings-icon-sm"></i>
-                            Delete
-                        </button>
+                        </a>
                     </div>
                 </div>
             </div>
@@ -592,7 +587,7 @@
                 </div>
                 <div class="settings-card-body">
                     <div class="settings-export-grid">
-                        <button type="button" class="settings-export-card" data-export-csv>
+                        <a class="settings-export-card" href="{{ url_for('settings.settings_export', format='csv') }}">
                             <div class="settings-export-icon" style="--export-accent: var(--success)">
                                 <i data-lucide="file-spreadsheet"></i>
                             </div>
@@ -601,8 +596,8 @@
                                 <p class="settings-export-desc">All transactions in a spreadsheet-friendly format.</p>
                             </div>
                             <i data-lucide="chevron-right" class="settings-export-arrow"></i>
-                        </button>
-                        <button type="button" class="settings-export-card" data-export-excel>
+                        </a>
+                        <a class="settings-export-card" href="{{ url_for('settings.settings_export', format='xlsx') }}">
                             <div class="settings-export-icon" style="--export-accent: var(--accent-2)">
                                 <i data-lucide="file-spreadsheet"></i>
                             </div>
@@ -611,8 +606,8 @@
                                 <p class="settings-export-desc">Formatted workbook with sheets for transactions and summaries.</p>
                             </div>
                             <i data-lucide="chevron-right" class="settings-export-arrow"></i>
-                        </button>
-                        <button type="button" class="settings-export-card" data-export-pdf>
+                        </a>
+                        <a class="settings-export-card" href="{{ url_for('settings.settings_export', format='pdf') }}">
                             <div class="settings-export-icon" style="--export-accent: var(--bar-bills)">
                                 <i data-lucide="file-text"></i>
                             </div>
@@ -621,8 +616,8 @@
                                 <p class="settings-export-desc">A polished report ready to share or print.</p>
                             </div>
                             <i data-lucide="chevron-right" class="settings-export-arrow"></i>
-                        </button>
-                        <button type="button" class="settings-export-card" data-backup-now>
+                        </a>
+                        <a class="settings-export-card" href="{{ url_for('settings.settings_export', format='backup') }}">
                             <div class="settings-export-icon" style="--export-accent: var(--bar-health)">
                                 <i data-lucide="archive"></i>
                             </div>
@@ -631,7 +626,7 @@
                                 <p class="settings-export-desc">Create a full backup of your Spendly data.</p>
                             </div>
                             <i data-lucide="chevron-right" class="settings-export-arrow"></i>
-                        </button>
+                        </a>
                     </div>
                 </div>
             </div>
@@ -727,7 +722,7 @@
                                 <p class="settings-danger-desc">Delete all transactions, budgets, goals, and categories. This cannot be undone.</p>
                             </div>
                         </div>
-                        <button type="button" class="btn-settings-danger" data-clear-data>
+                        <button type="button" class="btn-settings-danger" data-clear-data="{{ url_for('settings.settings_clear_data') }}">
                             <i data-lucide="trash-2" class="settings-icon-sm"></i>
                             Clear
                         </button>
@@ -740,7 +735,7 @@
                                 <p class="settings-danger-desc">Permanently close your Spendly account and remove all associated data.</p>
                             </div>
                         </div>
-                        <button type="button" class="btn-settings-danger" data-delete-account>
+                        <button type="button" class="btn-settings-danger" data-delete-account="{{ url_for('settings.settings_delete_account') }}">
                             <i data-lucide="user-x" class="settings-icon-sm"></i>
                             Delete
                         </button>
@@ -752,17 +747,17 @@
     </div>
 
     <!-- ============ Sticky Save Bar ============ -->
-    <div class="settings-save-bar" data-settings-save-bar>
+    <div class="settings-save-bar" data-settings-save-bar hidden>
         <div class="settings-save-info">
             <i data-lucide="info" class="settings-save-icon"></i>
-            <span>You have unsaved changes</span>
+            <span data-save-status role="status">You have unsaved changes</span>
         </div>
         <div class="settings-save-actions">
             <button type="button" class="btn-settings-ghost" data-discard-changes>
                 <i data-lucide="x" class="settings-icon-sm"></i>
                 Discard
             </button>
-            <button type="button" class="btn-settings" data-save-changes>
+            <button type="submit" form="settingsForm" class="btn-settings" data-save-changes>
                 <i data-lucide="save" class="settings-icon-sm"></i>
                 Save Changes
             </button>
@@ -780,7 +775,8 @@
                 </button>
             </div>
             <div class="txn-modal-body">
-                <form id="settingsPasswordForm">
+                <form id="settingsPasswordForm" action="{{ url_for('settings.settings_change_password') }}" method="post">
+                    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
                     <label class="settings-field-group">
                         <span class="settings-label">Current password</span>
                         <div class="settings-input-wrap">
@@ -829,12 +825,12 @@
                         <div class="settings-session-icon"><i data-lucide="{{ 'monitor' if s.is_current else 'smartphone' }}" class="settings-icon-sm"></i></div>
                         <div class="settings-session-body">
                             <h4 class="settings-session-name">{{ s.device }}</h4>
-                            <p class="settings-session-meta">{% if s.ip_address %}{{ s.ip_address }} · {% endif %}Signed in {{ s.created_at }}</p>
+                            <p class="settings-session-meta">{% if s.ip_address %}{{ s.ip_address }} · {% endif %}Signed in {{ s.created_at|display_date }} · Last seen {{ s.last_seen|display_date }}</p>
                         </div>
                         {% if s.is_current %}
                         <span class="settings-session-current">This device</span>
                         {% else %}
-                        <button type="button" class="btn-settings-ghost btn-settings-ghost-sm" data-revoke-session="{{ s.id }}">
+                        <button type="button" class="btn-settings-ghost btn-settings-ghost-sm" data-revoke-session="{{ s.id }}" data-revoke-url="{{ url_for('settings.settings_sessions_revoke') }}">
                             <i data-lucide="log-out" class="settings-icon-sm"></i>
                             Revoke
                         </button>
@@ -860,19 +856,19 @@
                 </button>
             </div>
             <div class="txn-modal-body">
-                <p class="settings-confirm-text" data-confirm-text>Are you sure you want to proceed?</p>
+                <form id="settingsConfirmForm" method="post">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                <p class="settings-confirm-text" data-confirm-text></p>
+                <label>Current password <input class="settings-input" type="password" name="password" autocomplete="current-password" required></label>
+                <label>Type <strong data-confirm-word></strong> to confirm <input class="settings-input" name="confirmation" required></label>
+                {% if security_state.totp_secret %}<label>Authenticator or recovery code <input class="settings-input" name="code" autocomplete="one-time-code" required></label>{% endif %}
                 <div class="settings-modal-actions">
                     <button type="button" class="btn-export" data-modal-close>Cancel</button>
-                    <button type="button" class="btn-settings-danger" data-confirm-submit>Confirm</button>
+                    <button type="submit" class="btn-settings-danger" data-confirm-submit>Confirm</button>
                 </div>
+                </form>
             </div>
         </div>
-    </div>
-
-    <!-- ============ Toast ============ -->
-    <div class="report-toast" data-settings-toast hidden>
-        <i data-lucide="check-circle" class="report-toast-icon"></i>
-        <span class="report-toast-text" data-settings-toast-text>Settings saved successfully</span>
     </div>
 
 </section>

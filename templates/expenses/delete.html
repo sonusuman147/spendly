@@ -34,7 +34,7 @@
             <div class="delete-details">
                 <div class="delete-detail-row">
                     <span class="delete-detail-label">Amount</span>
-                    <span class="delete-detail-value">₹{{ "%.2f"|format(expense.amount) }}</span>
+                    <span class="delete-detail-value">{{ currency_symbol }}{{ "%.2f"|format(expense.amount) }}</span>
                 </div>
                 <div class="delete-detail-row">
                     <span class="delete-detail-label">Category</span>

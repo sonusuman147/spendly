@@ -100,7 +100,7 @@ def dashboard():
         user=user,
         summary=summary,
         income=income_total(user["id"], start_date, end_date) / 100,
-        forecast=forecast_spending(user["id"], today),
+        forecast=forecast_spending(user["id"], today) if db_get_user_settings(user["id"])["personalised_insights_enabled"] else None,
         selected_period=period,
         filter_start_date=start_date or "",
         filter_end_date=end_date or "",
@@ -238,6 +238,9 @@ def insights():
         session.clear()
         return redirect(url_for("accounts.login"))
 
+    if not db_get_user_settings(user_id)["personalised_insights_enabled"]:
+        flash("Personalised Insights are disabled in Settings.", "info")
+        return redirect(url_for("settings.settings"))
     date_from = request.args.get("date_from") or None
     date_to = request.args.get("date_to") or None
     trend_period = request.args.get("trend_period") or "monthly"

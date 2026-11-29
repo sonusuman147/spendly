@@ -367,6 +367,8 @@ def init_db():
     from .finance import initialize_finance
     initialize_finance(cursor)
     initialize_goal_history(cursor)
+    from .account_settings import initialize_account_settings
+    initialize_account_settings(cursor)
 
     conn.commit()
     conn.close()
@@ -976,11 +978,11 @@ def _budget_limit(category):
     return BUDGET_LIMITS.get(category, DEFAULT_BUDGET_LIMIT)
 
 
-def _budget_status(pct):
+def _budget_status(pct, threshold=80):
     """Return a (key, label) tuple for a budget usage percentage."""
     if pct >= 100:
         return ("over", "Over Budget")
-    if pct >= 75:
+    if pct >= threshold:
         return ("warning", "At Risk")
     return ("on-track", "On Track")
 
@@ -1222,6 +1224,7 @@ def get_budget_data(user_id, month=None, category=None, status=None):
     # over the static defaults. If a category filter is set, only that
     # category is included.
     effective_limits = _effective_budget_limits(user_id)
+    preferences = get_user_settings(user_id)
     budgets = []
     for cat, limit in effective_limits.items():
         if category and cat != category:
@@ -1229,7 +1232,7 @@ def get_budget_data(user_id, month=None, category=None, status=None):
         spent = spent_by_cat.get(cat, 0.0)
         remaining = limit - spent
         pct = (spent / limit * 100) if limit > 0 else 0.0
-        s_key, s_label = _budget_status(pct)
+        s_key, s_label = _budget_status(pct, preferences["budget_alert_threshold"])
 
         b = {
             "name": cat,
@@ -1304,7 +1307,7 @@ def get_budget_data(user_id, month=None, category=None, status=None):
     ]
 
     # --- Insights (data-driven) ---
-    insights = _compute_budget_insights(budgets, summary, trend)
+    insights = _compute_budget_insights(budgets, summary, trend, CURRENCY_SYMBOLS[preferences["currency"]])
 
     # --- Activity timeline ---
     activity = []
@@ -1335,7 +1338,7 @@ def get_budget_data(user_id, month=None, category=None, status=None):
     }
 
 
-def _compute_budget_insights(budgets, summary, trend):
+def _compute_budget_insights(budgets, summary, trend, symbol):
     """Generate data-driven alert/insight cards for the Budgets page.
 
     Returns a list of dicts with keys: icon, accent, tone, title, text.
@@ -1387,8 +1390,8 @@ def _compute_budget_insights(budgets, summary, trend):
             "icon": "calendar-clock",
             "accent": "var(--bar-bills)",
             "tone": "track",
-            "title": f"Daily pace of ₹{summary['daily']:,.0f}",
-            "text": f"You can spend about ₹{summary['daily']:,.0f} per day for the rest of the month to stay within budget.",
+            "title": f"Daily pace of {symbol}{summary['daily']:,.0f}",
+            "text": f"You can spend about {symbol}{summary['daily']:,.0f} per day for the rest of the month to stay within budget.",
         })
 
     # 4. Savings headroom insight.
@@ -1397,8 +1400,8 @@ def _compute_budget_insights(budgets, summary, trend):
             "icon": "piggy-bank",
             "accent": "var(--success)",
             "tone": "track",
-            "title": f"₹{summary['remaining']:,.0f} of headroom left",
-            "text": f"You have ₹{summary['remaining']:,.0f} unspent across all budgets this month. Saving it could add up quickly.",
+            "title": f"{symbol}{summary['remaining']:,.0f} of headroom left",
+            "text": f"You have {symbol}{summary['remaining']:,.0f} unspent across all budgets this month. Saving it could add up quickly.",
         })
 
     return insights
@@ -1644,7 +1647,7 @@ def get_goal_data(user_id, status=None, category=None, sort="progress-desc"):
     return {
         "goals": goals,
         "summary": summary,
-        "insights": _compute_goal_insights(all_goals, summary),
+        "insights": _compute_goal_insights(all_goals, summary, CURRENCY_SYMBOLS[get_user_settings(user_id)["currency"]]),
         "activity": goal_history(user_id),
         "categories": [{"name": name, "icon": icon, "color": color} for name, icon, color in GOAL_CATEGORIES],
         "statuses": list(GOAL_STATUSES),
@@ -1652,7 +1655,7 @@ def get_goal_data(user_id, status=None, category=None, sort="progress-desc"):
     }
 
 
-def _compute_goal_insights(goals, summary):
+def _compute_goal_insights(goals, summary, symbol):
     if not goals:
         return []
     insights = []
@@ -1660,7 +1663,7 @@ def _compute_goal_insights(goals, summary):
     progress = 100 * summary["total_saved"] / total if total else 0
     insights.append({
         "icon": "pie-chart", "accent": "var(--accent)", "title": f"{progress:.1f}% saved overall",
-        "text": f"₹{summary['total_saved']:,.2f} saved toward ₹{total:,.2f} across your goals.",
+        "text": f"{symbol}{summary['total_saved']:,.2f} saved toward {symbol}{total:,.2f} across your goals.",
     })
 
     overdue = [goal for goal in goals if goal["overdue"]]
@@ -1669,7 +1672,7 @@ def _compute_goal_insights(goals, summary):
         insights.append({
             "icon": "calendar-clock", "accent": "var(--danger)",
             "title": f"{len(overdue)} overdue {'goal' if len(overdue) == 1 else 'goals'}",
-            "text": f"{nearest['name']} still needs ₹{nearest['remaining']:,.2f}. Review its deadline or target.",
+            "text": f"{nearest['name']} still needs {symbol}{nearest['remaining']:,.2f}. Review its deadline or target.",
         })
 
     active = [goal for goal in goals if goal["monthly"] is not None]
@@ -1678,9 +1681,9 @@ def _compute_goal_insights(goals, summary):
         monthly = sum(goal["monthly"] for goal in active)
         insights.append({
             "icon": "wallet", "accent": "var(--accent)",
-            "title": f"₹{monthly:,.2f} per month",
+            "title": f"{symbol}{monthly:,.2f} per month",
             "text": f"Suggested total for active goals with upcoming deadlines. "
-                    f"Start with {next_goal['name']} at ₹{next_goal['monthly']:,.2f} per month.",
+                    f"Start with {next_goal['name']} at {symbol}{next_goal['monthly']:,.2f} per month.",
         })
     return insights
 
@@ -2372,7 +2375,9 @@ def get_report_data(user_id, date_from=None, date_to=None, category=None,
     if trend_period == "daily":
         group_expr = "strftime('%Y-%m-%d', date)"
     elif trend_period == "weekly":
-        group_expr = "strftime('%Y-%W', date)"
+        start = get_user_settings(user_id)["week_start"]
+        weekday = {"sunday": 0, "monday": 1, "saturday": 6}.get(start, 1)
+        group_expr = f"date(date, '-' || ((CAST(strftime('%w', date) AS INTEGER) - {weekday} + 7) % 7) || ' days')"
     else:
         group_expr = "strftime('%Y-%m', date)"
         
@@ -2401,9 +2406,8 @@ def get_report_data(user_id, date_from=None, date_to=None, category=None,
             except ValueError:
                 label = period_val
         elif trend_period == "weekly":
-            # period_val is 'YYYY-WW'
-            parts = period_val.split("-")
-            label = f"Week {parts[1]}, {parts[0]}"
+            week = date.fromisoformat(period_val)
+            label = f"Week of {month_names[week.month]} {week.day}"
         else:
             # period_val is 'YYYY-MM'
             parts = period_val.split("-")
@@ -2514,7 +2518,7 @@ def get_report_data(user_id, date_from=None, date_to=None, category=None,
         avg_monthly, highest_month_name, highest_month_amount,
         largest_expense_amount, largest_expense_desc,
         largest_expense_category, potential_savings,
-        category_breakdown, monthly_trend,
+        category_breakdown, monthly_trend, CURRENCY_SYMBOLS[get_user_settings(user_id)["currency"]],
     )
 
     # Whether any expenses matched the current filters (drives the empty state).
@@ -2613,7 +2617,7 @@ def _compute_insights(total_spending, prev_total_spending,
                       avg_monthly, highest_month_name, highest_month_amount,
                       largest_expense_amount, largest_expense_desc,
                       largest_expense_category, potential_savings,
-                      category_breakdown, monthly_trend):
+                      category_breakdown, monthly_trend, symbol):
     """Generate data-driven insight cards for the Reports page.
 
     Returns a list of dicts with keys: icon, accent (CSS var), title, text.
@@ -2628,21 +2632,21 @@ def _compute_insights(total_spending, prev_total_spending,
                 "icon": "trending-down",
                 "accent": "var(--accent)",
                 "title": f"Spending decreased by {abs(pct_change)}%",
-                "text": f"Your spending dropped from ₹{prev_total_spending:,.2f} to ₹{total_spending:,.2f} compared to the previous period. Keep it up!",
+                "text": f"Your spending dropped from {symbol}{prev_total_spending:,.2f} to {symbol}{total_spending:,.2f} compared to the previous period. Keep it up!",
             })
         elif pct_change > 0:
             insights.append({
                 "icon": "trending-up",
                 "accent": "var(--danger)",
                 "title": f"Spending increased by {pct_change}%",
-                "text": f"Your spending rose from ₹{prev_total_spending:,.2f} to ₹{total_spending:,.2f}. Review your expenses to identify areas to cut back.",
+                "text": f"Your spending rose from {symbol}{prev_total_spending:,.2f} to {symbol}{total_spending:,.2f}. Review your expenses to identify areas to cut back.",
             })
         else:
             insights.append({
                 "icon": "minus",
                 "accent": "var(--ink-muted)",
                 "title": "Spending held steady",
-                "text": f"Your spending of ₹{total_spending:,.2f} matches the previous period. Consistency is key!",
+                "text": f"Your spending of {symbol}{total_spending:,.2f} matches the previous period. Consistency is key!",
             })
     else:
         insights.append({
@@ -2660,7 +2664,7 @@ def _compute_insights(total_spending, prev_total_spending,
             "icon": "shopping-bag",
             "accent": "var(--accent-2)",
             "title": f"{top_cat['name']} is your top category",
-            "text": f"{top_cat['name']} accounts for {top_pct}% of total spend at ₹{top_cat['value']:,.2f}. Trimming 10% here could save ~₹{round(top_cat['value'] * 0.1, 2):,.2f}.",
+            "text": f"{top_cat['name']} accounts for {top_pct}% of total spend at {symbol}{top_cat['value']:,.2f}. Trimming 10% here could save ~{symbol}{round(top_cat['value'] * 0.1, 2):,.2f}.",
         })
     else:
         insights.append({
@@ -2676,8 +2680,8 @@ def _compute_insights(total_spending, prev_total_spending,
         insights.append({
             "icon": "piggy-bank",
             "accent": "var(--success)",
-            "title": f"Potential savings of ₹{potential_savings:,.2f}",
-            "text": f"By optimising recurring expenses and setting category budgets, you could save ~{pct_of_total}% of your total spend (≈₹{round(potential_savings / avg_monthly if avg_monthly > 0 else 1, 0):,.0f}/month).",
+            "title": f"Potential savings of {symbol}{potential_savings:,.2f}",
+            "text": f"By optimising recurring expenses and setting category budgets, you could save ~{pct_of_total}% of your total spend (≈{symbol}{round(potential_savings / avg_monthly if avg_monthly > 0 else 1, 0):,.0f}/month).",
         })
     else:
         insights.append({
@@ -2693,7 +2697,7 @@ def _compute_insights(total_spending, prev_total_spending,
             "icon": "calendar-check",
             "accent": "var(--bar-bills)",
             "title": f"{highest_month_name} was your peak month",
-            "text": f"Your highest spending month was {highest_month_name} at ₹{highest_month_amount:,.2f}. Large one-off purchases can skew your monthly averages.",
+            "text": f"Your highest spending month was {highest_month_name} at {symbol}{highest_month_amount:,.2f}. Large one-off purchases can skew your monthly averages.",
         })
     else:
         insights.append({
@@ -2711,7 +2715,8 @@ def _compute_insights(total_spending, prev_total_spending,
 # ================================================================== #
 
 # Whitelist of allowed values for settings fields.
-SETTINGS_CURRENCIES = ["INR", "USD", "EUR", "GBP", "JPY", "AUD"]
+CURRENCY_SYMBOLS = {"INR": "₹", "USD": "$", "EUR": "€", "GBP": "£", "JPY": "¥", "AUD": "A$"}
+SETTINGS_CURRENCIES = list(CURRENCY_SYMBOLS)
 SETTINGS_DATE_FORMATS = ["DD-MM-YYYY", "MM-DD-YYYY", "YYYY-MM-DD"]
 SETTINGS_LANGUAGES = ["en", "hi", "bn", "ta", "te"]
 SETTINGS_WEEK_STARTS = ["monday", "sunday", "saturday"]
@@ -2762,7 +2767,7 @@ def get_user_settings(user_id):
     if row is None:
         # Create default settings row for this user.
         cursor.execute(
-            "INSERT INTO user_settings (user_id) VALUES (?)",
+            "INSERT OR IGNORE INTO user_settings (user_id) VALUES (?)",
             (user_id,),
         )
         conn.commit()
@@ -2776,7 +2781,7 @@ def get_user_settings(user_id):
     return dict(row) if row else dict(DEFAULT_USER_SETTINGS)
 
 
-def update_user_settings(user_id, **kwargs):
+def update_user_settings(user_id, *, connection=None, **kwargs):
     """Update settings fields for a user.
 
     Only whitelisted keys are accepted; unknown keys are ignored. Values are
@@ -2850,7 +2855,7 @@ def update_user_settings(user_id, **kwargs):
     columns.append("updated_at = datetime('now')")
     params.append(user_id)
 
-    conn = get_db()
+    conn = connection if connection is not None else get_db()
     try:
         cursor = conn.cursor()
 
@@ -2866,10 +2871,12 @@ def update_user_settings(user_id, **kwargs):
             tuple(params),
         )
         affected = cursor.rowcount
-        conn.commit()
+        if connection is None:
+            conn.commit()
         return affected > 0
     finally:
-        conn.close()
+        if connection is None:
+            conn.close()
 
 
 def reset_user_settings(user_id):
@@ -2948,7 +2955,7 @@ def get_user_session_by_token(token):
     try:
         cursor = conn.cursor()
         cursor.execute(
-            "SELECT id, user_id, token, revoked FROM user_sessions WHERE token = ?",
+            "SELECT id, user_id, token, revoked, last_seen FROM user_sessions WHERE token = ?",
             (token,),
         )
         row = cursor.fetchone()

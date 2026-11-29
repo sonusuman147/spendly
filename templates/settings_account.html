@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+{% macro account_form() %}
+<form method="post" class="account-task-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    {{ caller() }}
+</form>
+{% endmacro %}
+{% macro password() %}
+<label>Current password <input name="password" type="password" autocomplete="current-password" required></label>
+{% endmacro %}
+{% macro otp() %}
+<label>Authenticator or recovery code <input name="code" autocomplete="one-time-code" maxlength="32" required></label>
+{% endmacro %}
+{% macro content() %}
+<section class="account-task">
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+    <p role="{{ 'alert' if category == 'error' else 'status' }}" class="auth-{{ category }}">{{ message }}</p>
+    {% endfor %}
+    {% if mode == 'email' %}
+      <h2>Verify or change email</h2>
+      {% if available %}
+      {% call account_form() %}
+        <label>Email address <input name="email" type="email" maxlength="254" autocomplete="email" required></label>
+        {{ password() }}
+        <button class="btn-primary">Send verification email</button>
+      {% endcall %}
+      {% else %}<p>Email delivery is currently unavailable. Your current sign-in address is preserved.</p>{% endif %}
+    {% elif mode == 'verify' %}
+      <h2>Confirm email address</h2>
+      <p>{{ email }}</p>
+      {% call account_form() %}<button class="btn-primary">Verify email</button>{% endcall %}
+    {% elif mode == 'otp-login' %}
+      <h2>Complete sign-in</h2>
+      {% call account_form() %}{{ otp() }}<button class="btn-primary">Verify code</button>{% endcall %}
+    {% elif mode == 'otp-setup' %}
+      <h2>Set up your authenticator</h2>
+      <p>Add a time-based account in your authenticator app using this setup key. Enter a six-digit code to finish.</p>
+      <code>{{ key }}</code>
+      {% call account_form() %}
+        <input type="hidden" name="action" value="enable">
+        {{ password() }}{{ otp() }}<button class="btn-primary">Enable two-factor authentication</button>
+      {% endcall %}
+    {% elif mode == 'otp-recovery' %}
+      <h2>Two-factor authentication enabled</h2>
+      <p>Store these one-use recovery codes somewhere private. This is the only time they are displayed.</p>
+      <ul>{% for code in codes %}<li><code>{{ code }}</code></li>{% endfor %}</ul>
+    {% else %}
+      <h2>Two-factor authentication</h2>
+      <p>{{ 'Enabled' if enabled else 'Protect your account using an authenticator app.' }}</p>
+      {% call account_form() %}
+        <input type="hidden" name="action" value="{{ 'disable' if enabled else 'start' }}">
+        {{ password() }}{% if enabled %}{{ otp() }}{% endif %}
+        <button class="btn-primary">{{ 'Disable two-factor authentication' if enabled else 'Set up authenticator' }}</button>
+      {% endcall %}
+    {% endif %}
+    <a href="{{ url_for('accounts.login') if mode == 'otp-login' else url_for('settings.settings') }}">{{ 'Back to sign in' if mode == 'otp-login' else 'Back to Settings' }}</a>
+</section>
+{% endmacro %}
+{% block page_title %}Account security{% endblock %}
+{% block content %}{{ content() }}{% endblock %}
+{% block content_pub %}{{ content() }}{% endblock %}

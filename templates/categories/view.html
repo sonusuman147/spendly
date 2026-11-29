@@ -58,7 +58,7 @@
                 <span class="stat-change neutral">Spent</span>
             </div>
             <div class="stat-label">Total Spent</div>
-            <div class="stat-value">₹{{ "%.2f"|format(category.total_spent) }}</div>
+            <div class="stat-value">{{ currency_symbol }}{{ "%.2f"|format(category.total_spent) }}</div>
         </div>
         <div class="stat-card cat-stat-card">
             <div class="stat-card-top">
@@ -66,7 +66,7 @@
                 <span class="stat-change neutral">Avg</span>
             </div>
             <div class="stat-label">Average Expense</div>
-            <div class="stat-value">₹{{ "%.2f"|format(category.avg_expense) }}</div>
+            <div class="stat-value">{{ currency_symbol }}{{ "%.2f"|format(category.avg_expense) }}</div>
         </div>
     </div>
 

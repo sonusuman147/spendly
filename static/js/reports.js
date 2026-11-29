@@ -41,11 +41,11 @@
     function getAll(sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); }
 
     function money(n) {
-        return '\u20B9' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        return (document.body.dataset.currencySymbol || '\u20B9') + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
     function moneyShort(n) {
-        return '\u20B9' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+        return (document.body.dataset.currencySymbol || '\u20B9') + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
     }
 
     function escapeHtml(s) {
@@ -170,7 +170,7 @@ function revealSkeletons() {
             txt.setAttribute('x', padL - 8);
             txt.setAttribute('y', gy + 4);
             txt.setAttribute('text-anchor', 'end');
-            txt.textContent = '\u20B9' + (val >= 1000 ? (val / 1000).toFixed(1) + 'k' : val);
+            txt.textContent = (document.body.dataset.currencySymbol || '\u20B9') + (val >= 1000 ? (val / 1000).toFixed(1) + 'k' : val);
             labelsGroup.appendChild(txt);
         }
 
@@ -203,7 +203,7 @@ function revealSkeletons() {
             vlabel.setAttribute('x', px);
             vlabel.setAttribute('y', py - 12);
             vlabel.setAttribute('class', 'report-value-label');
-            vlabel.textContent = '\u20B9' + Math.round(v / 1000) + 'k';
+            vlabel.textContent = (document.body.dataset.currencySymbol || '\u20B9') + Math.round(v / 1000) + 'k';
             labelsGroup.appendChild(vlabel);
 
             var mlabel = document.createElementNS('http://www.w3.org/2000/svg', 'text');

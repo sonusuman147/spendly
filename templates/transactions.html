@@ -64,7 +64,7 @@
                 <span class="stat-change negative">Spent</span>
             </div>
             <div class="stat-label">Total Amount</div>
-            <div class="stat-value" id="statAmount">₹{{ "%.2f"|format(summary.total_amount) }}</div>
+            <div class="stat-value" id="statAmount">{{ currency_symbol }}{{ "%.2f"|format(summary.total_amount) }}</div>
         </div>
         <div class="stat-card txn-stat-card">
             <div class="stat-card-top">
@@ -74,7 +74,7 @@
                 <span class="stat-change positive">Top</span>
             </div>
             <div class="stat-label">Highest Expense</div>
-            <div class="stat-value stat-value-sm" id="statHighest">₹{{ "%.2f"|format(summary.highest) }}</div>
+            <div class="stat-value stat-value-sm" id="statHighest">{{ currency_symbol }}{{ "%.2f"|format(summary.highest) }}</div>
         </div>
         <div class="stat-card txn-stat-card">
             <div class="stat-card-top">
@@ -84,7 +84,7 @@
                 <span class="stat-change neutral">Avg</span>
             </div>
             <div class="stat-label">Average Expense</div>
-            <div class="stat-value stat-value-sm" id="statAverage">₹{{ "%.2f"|format(summary.average) }}</div>
+            <div class="stat-value stat-value-sm" id="statAverage">{{ currency_symbol }}{{ "%.2f"|format(summary.average) }}</div>
         </div>
         <div class="stat-card txn-stat-card">
             <div class="stat-card-top">
@@ -95,7 +95,7 @@
             </div>
             <div class="stat-label">Last Transaction</div>
             <div class="stat-value stat-value-xs" id="statLast">
-                {% if summary.last %}{{ summary.last.date }}{% else %}—{% endif %}
+                {% if summary.last %}{{ summary.last.date|display_date }}{% else %}—{% endif %}
             </div>
         </div>
     </div>
@@ -141,7 +141,7 @@
                     <label class="txn-filter-field">
                         <span class="txn-filter-label">Min amount</span>
                         <input type="number" name="amount_min" id="filterAmountMin" class="filter-input"
-                               min="0" step="0.01" placeholder="₹0"
+                               min="0" step="0.01" placeholder="{{ currency_symbol }}0"
                                value="{{ filters.amount_min if filters.amount_min is not none else '' }}">
                     </label>
 
@@ -217,11 +217,11 @@
                                 <td class="txn-check-cell">
                                     <input type="checkbox" class="txn-checkbox row-check" name="expense_ids" value="{{ txn.id }}" aria-label="Select transaction" form="bulkForm">
                                 </td>
-                                <td><span class="txn-date">{{ txn.date }}</span></td>
+                                <td><span class="txn-date">{{ txn.date|display_date }}</span></td>
                                 <td><span class="txn-desc{{ '' if txn.description else ' txn-desc-empty' }}">{{ txn.description or 'No description' }}</span></td>
                                 <td><span class="category-tag cat-{{ txn.category.lower() }}">{{ txn.category }}</span></td>
                                 <td><span class="pay-badge pay-{{ txn.payment_method }}">{{ txn.payment_method|capitalize }}</span></td>
-                                <td class="amount-col">₹{{ "%.2f"|format(txn.amount) }}</td>
+                                <td class="amount-col">{{ currency_symbol }}{{ "%.2f"|format(txn.amount) }}</td>
                                 <td class="actions-col">
                                     <span class="txn-actions">
                                         <button type="button" class="txn-icon-btn row-view" data-id="{{ txn.id }}" title="View" aria-label="View transaction">
@@ -304,7 +304,7 @@
                                     <span class="activity-time" data-activity-time="{{ act.created_at }}">{{ act.created_at }}</span>
                                 </div>
                             </div>
-                            <span class="activity-amount">₹{{ "%.2f"|format(act.amount or 0) }}</span>
+                            <span class="activity-amount">{{ currency_symbol }}{{ "%.2f"|format(act.amount or 0) }}</span>
                         </li>
                         {% else %}
                         <li class="activity-empty">No activity yet. Add a transaction to see it here.</li>

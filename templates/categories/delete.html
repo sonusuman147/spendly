@@ -36,7 +36,7 @@
                 <i data-lucide="info" width="18" height="18"></i>
                 <p>
                     This category is used by <strong>{{ category.transaction_count }}</strong> transaction{{ 's' if category.transaction_count != 1 else '' }}
-                    (totalling <strong>₹{{ "%.2f"|format(category.total_spent) }}</strong>).
+                    (totalling <strong>{{ currency_symbol }}{{ "%.2f"|format(category.total_spent) }}</strong>).
                     Deleting it will reassign those expenses to <strong>Other</strong>.
                 </p>
             </div>
@@ -57,7 +57,7 @@
                 </div>
                 <div class="delete-detail-row">
                     <span class="delete-detail-label">Total spent</span>
-                    <span class="delete-detail-value">₹{{ "%.2f"|format(category.total_spent) }}</span>
+                    <span class="delete-detail-value">{{ currency_symbol }}{{ "%.2f"|format(category.total_spent) }}</span>
                 </div>
             </div>
 

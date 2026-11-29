@@ -31,7 +31,7 @@
     function getAll(sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); }
 
     function money(n) {
-        return '\u20B9' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        return (document.body.dataset.currencySymbol || '\u20B9') + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
     function refreshIcons() {

@@ -1,3 +1,4 @@
+from .bootstrap import cached_preferences
 from math import isfinite
 from datetime import date as date_helper
 from flask import (
@@ -365,7 +366,7 @@ def add_expense():
         category = request.form.get("category", "").strip()
         description = request.form.get("description", "").strip()
         date = request.form.get("date", "").strip()
-        payment_method = request.form.get("payment_method", DEFAULT_PAYMENT_METHOD).strip()
+        payment_method = request.form.get("payment_method", cached_preferences()["default_payment_method"]).strip()
 
         # Validate payment method — fall back to default if invalid.
         if payment_method not in PAYMENT_METHODS:
@@ -422,6 +423,7 @@ def add_expense():
         categories=valid_categories,
         payment_methods=PAYMENT_METHODS,
         expense=None,
+        default_payment=cached_preferences()["default_payment_method"],
         today=date_helper.today().isoformat(),
     )
 

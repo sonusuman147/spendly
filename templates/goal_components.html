@@ -1,6 +1,6 @@
 {% macro savings_icon(name) %}<svg class="savings-glyph" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="{{ url_for('static', filename='icons/goals.svg') }}#{{ name }}"></use></svg>{% endmacro %}
 
-{% macro money(amount) %}₹{{ "{:,.2f}".format(amount) }}{% endmacro %}
+{% macro money(amount) %}{{ currency_symbol }}{{ "{:,.2f}".format(amount) }}{% endmacro %}
 
 {% macro status_label(status) %}{{ {"on-track": "On Track", "at-risk": "At Risk", "completed": "Completed", "paused": "Paused"}[status] }}{% endmacro %}
 

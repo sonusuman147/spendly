@@ -110,7 +110,7 @@
                 <span class="stat-change negative">Spent</span>
             </div>
             <div class="stat-label">Total Spending</div>
-            <div class="stat-value" data-stat="totalSpending">₹{{ "%.2f"|format(s.total_spending) }}</div>
+            <div class="stat-value" data-stat="totalSpending">{{ currency_symbol }}{{ "%.2f"|format(s.total_spending) }}</div>
             {% if spend_delta is not none and spend_delta != 0 %}
             <div class="stat-delta" data-stat="totalSpendingDelta">
                 {{ '▲' if spend_delta > 0 else '▼' }} {{ "%.1f"|format((spend_delta / s.prev_total_spending * 100) if s.prev_total_spending else 0) }}% vs last period
@@ -142,7 +142,7 @@
                 <span class="stat-change neutral">Avg</span>
             </div>
             <div class="stat-label">Average Monthly Spend</div>
-            <div class="stat-value" data-stat="avgMonthly">₹{{ "%.2f"|format(s.avg_monthly) }}</div>
+            <div class="stat-value" data-stat="avgMonthly">{{ currency_symbol }}{{ "%.2f"|format(s.avg_monthly) }}</div>
             <div class="stat-delta" data-stat="avgMonthlyDelta">per active month</div>
         </div>
 
@@ -154,7 +154,7 @@
             <div class="stat-label">Highest Spending Month</div>
             <div class="stat-value stat-value-sm" data-stat="highestMonth">{{ s.highest_month_name }}</div>
             <div class="stat-delta" data-stat="highestMonthDelta">
-                {{ '₹' ~ "%.2f"|format(s.highest_month_amount) if s.highest_month_amount > 0 else '—' }}
+                {{ '{{ currency_symbol }}' ~ "%.2f"|format(s.highest_month_amount) if s.highest_month_amount > 0 else '—' }}
             </div>
         </div>
 
@@ -165,7 +165,7 @@
             </div>
             <div class="stat-label">Largest Expense</div>
             <div class="stat-value stat-value-sm" data-stat="largestExpense">
-                {{ '₹' ~ "%.2f"|format(s.largest_expense_amount) if s.largest_expense_amount > 0 else '—' }}
+                {{ '{{ currency_symbol }}' ~ "%.2f"|format(s.largest_expense_amount) if s.largest_expense_amount > 0 else '—' }}
             </div>
             <div class="stat-delta" data-stat="largestExpenseDelta">{{ s.largest_expense_desc }} · {{ s.largest_expense_category }}</div>
         </div>
@@ -176,7 +176,7 @@
                 <span class="stat-change success">Save</span>
             </div>
             <div class="stat-label">Potential Savings</div>
-            <div class="stat-value" data-stat="savings">₹{{ "%.2f"|format(s.potential_savings) }}</div>
+            <div class="stat-value" data-stat="savings">{{ currency_symbol }}{{ "%.2f"|format(s.potential_savings) }}</div>
             <div class="stat-delta" data-stat="savingsDelta">≈ 11% of total spend</div>
         </div>
 
@@ -256,7 +256,7 @@
                 <div class="report-donut-wrap" data-category-donut hidden>
                     <div class="report-donut" data-category-donut-ring>
                         <div class="report-donut-center">
-                            <span class="report-donut-total" data-category-donut-total>₹0</span>
+                            <span class="report-donut-total" data-category-donut-total>{{ currency_symbol }}0</span>
                             <span class="report-donut-label">Total spent</span>
                         </div>
                     </div>
@@ -279,7 +279,7 @@
                 <div class="report-donut-wrap" data-payment-donut hidden>
                     <div class="report-donut" data-payment-donut-ring>
                         <div class="report-donut-center">
-                            <span class="report-donut-total" data-payment-donut-total>₹0</span>
+                            <span class="report-donut-total" data-payment-donut-total>{{ currency_symbol }}0</span>
                             <span class="report-donut-label">Total spent</span>
                         </div>
                     </div>
