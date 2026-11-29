@@ -1,146 +1,139 @@
-// ================================================================== //
-// Spendly — SaaS Dashboard Frontend Behaviour (vanilla JS)           //
-// ================================================================== //
-
 (function () {
     'use strict';
 
-    /* ------------------------------------------------------------------ */
-    /* Sidebar collapse (desktop) + mobile drawer                          */
-    /* ------------------------------------------------------------------ */
+    const shell = document.querySelector('.app-shell');
+    const sidebar = document.getElementById('appSidebar');
+    const main = document.querySelector('.app-main');
+    const backdrop = document.querySelector('[data-app-backdrop]');
+    const sidebarToggle = document.querySelector('[data-sidebar-toggle]');
+    const sidebarClose = document.querySelector('[data-sidebar-close]');
+    const mobile = matchMedia('(max-width: 768px)');
+    const tablet = matchMedia('(max-width: 992px)');
+    const profile = document.querySelector('[data-profile-dropdown]');
+    const profileToggle = document.querySelector('[data-profile-toggle]');
+    const profileMenu = document.getElementById('appProfileMenu');
 
-    var shell = document.querySelector('.app-shell');
-    var sidebar = document.getElementById('appSidebar');
-    var backdrop = document.querySelector('[data-app-backdrop]');
-    var toggleBtns = document.querySelectorAll('[data-sidebar-toggle]');
-    var closeBtns = document.querySelectorAll('[data-sidebar-close]');
-    var isMobile = function () { return window.innerWidth <= 768; };
-
-    // Restore saved sidebar state on desktop (default expanded)
-    if (shell) {
-        var saved = localStorage.getItem('spendly-sidebar');
-        if (saved === 'collapsed' && !isMobile()) {
-            shell.setAttribute('data-sidebar', 'collapsed');
-        } else if (!isMobile()) {
-            shell.setAttribute('data-sidebar', 'expanded');
-        }
+    function setProfile(open, restoreFocus = false) {
+        if (!profileMenu || !profileToggle) return;
+        profileMenu.hidden = !open;
+        profileToggle.setAttribute('aria-expanded', String(open));
+        if (restoreFocus) profileToggle.focus();
     }
 
-    function setSidebarCollapsed(collapsed) {
+    function syncSidebar() {
         if (!shell) return;
-        if (isMobile()) return; // mobile uses drawer, not collapse
-        shell.setAttribute('data-sidebar', collapsed ? 'collapsed' : 'expanded');
-        localStorage.setItem('spendly-sidebar', collapsed ? 'collapsed' : 'expanded');
+        const open = mobile.matches && shell.classList.contains('sidebar-open');
+        shell.classList.toggle('sidebar-open', open);
+        document.body.classList.toggle('app-drawer-open', open);
+        backdrop.hidden = !open;
+        backdrop.classList.toggle('visible', open);
+        sidebar.inert = mobile.matches && !open;
+        main.inert = open;
+        if (open) {
+            sidebar.setAttribute('role', 'dialog');
+            sidebar.setAttribute('aria-modal', 'true');
+        } else {
+            sidebar.removeAttribute('role');
+            sidebar.removeAttribute('aria-modal');
+        }
+        sidebarToggle.setAttribute('aria-expanded', String(mobile.matches ? open : shell.dataset.sidebar === 'expanded'));
     }
 
-    function openDrawer() {
-        if (!shell || !backdrop) return;
-        shell.classList.add('sidebar-open');
-        backdrop.hidden = false;
-        // Force reflow so the transition plays
-        void backdrop.offsetWidth;
-        backdrop.classList.add('visible');
-        document.body.style.overflow = 'hidden';
+    function applyDesktopPreference() {
+        if (!shell) return;
+        shell.dataset.sidebar = localStorage.getItem('spendly-sidebar') || (tablet.matches ? 'collapsed' : 'expanded');
+        syncSidebar();
     }
 
     function closeDrawer() {
-        if (!shell || !backdrop) return;
+        if (!shell?.classList.contains('sidebar-open')) return;
         shell.classList.remove('sidebar-open');
-        backdrop.classList.remove('visible');
-        document.body.style.overflow = '';
-        // Hide backdrop after transition completes
-        setTimeout(function () { backdrop.hidden = true; }, 250);
+        syncSidebar();
+        sidebarToggle.focus();
     }
 
-    toggleBtns.forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            if (isMobile()) {
-                openDrawer();
-            } else {
-                var collapsed = shell.getAttribute('data-sidebar') === 'expanded';
-                setSidebarCollapsed(collapsed);
+    applyDesktopPreference();
+    mobile.addEventListener('change', syncSidebar);
+    tablet.addEventListener('change', applyDesktopPreference);
+    sidebarToggle?.addEventListener('click', () => {
+        if (mobile.matches) {
+            setProfile(false);
+            shell.classList.add('sidebar-open');
+            syncSidebar();
+            sidebarClose.focus();
+        } else {
+            shell.dataset.sidebar = shell.dataset.sidebar === 'expanded' ? 'collapsed' : 'expanded';
+            localStorage.setItem('spendly-sidebar', shell.dataset.sidebar);
+            syncSidebar();
+        }
+    });
+    sidebarClose?.addEventListener('click', closeDrawer);
+    backdrop?.addEventListener('click', closeDrawer);
+
+    profileToggle?.addEventListener('click', () => setProfile(profileMenu.hidden));
+    document.addEventListener('click', event => {
+        if (profile && !profile.contains(event.target)) setProfile(false);
+    });
+
+    const focusable = 'a[href], button:not(:disabled), input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]';
+    let activeModal;
+    let modalTrigger;
+    const modals = [...document.querySelectorAll('.txn-modal')];
+    if (modals.length) {
+        const observer = new MutationObserver(() => {
+            const open = modals.find(modal => !modal.hidden);
+            if (open === activeModal) return;
+            if (open) {
+                if (!activeModal) modalTrigger = document.activeElement;
+                const panel = open.querySelector('.txn-modal-panel');
+                if (panel) {
+                    panel.setAttribute('role', 'dialog');
+                    panel.setAttribute('aria-modal', 'true');
+                    panel.tabIndex = -1;
+                    const title = panel.querySelector('h2, h3');
+                    if (title) panel.setAttribute('aria-label', title.textContent.trim());
+                    panel.focus({preventScroll: true});
+                }
+            } else if (modalTrigger?.isConnected) {
+                modalTrigger.focus({preventScroll: true});
             }
+            activeModal = open;
         });
-    });
-
-    closeBtns.forEach(function (btn) {
-        btn.addEventListener('click', closeDrawer);
-    });
-
-    if (backdrop) {
-        backdrop.addEventListener('click', closeDrawer);
+        modals.forEach(modal => observer.observe(modal, {attributeFilter: ['hidden']}));
     }
 
-    document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && shell && shell.classList.contains('sidebar-open')) {
-            closeDrawer();
+    document.addEventListener('keydown', event => {
+        const drawerOpen = shell?.classList.contains('sidebar-open');
+        if (event.key === 'Escape') {
+            if (drawerOpen) closeDrawer();
+            else if (profileMenu && !profileMenu.hidden) setProfile(false, true);
         }
-    });
-
-    // When resizing back to desktop, close any open drawer state
-    window.addEventListener('resize', function () {
-        if (!isMobile() && shell && shell.classList.contains('sidebar-open')) {
-            closeDrawer();
-        }
-    });
-
-    /* ------------------------------------------------------------------ */
-    /* User profile dropdown                                               */
-    /* ------------------------------------------------------------------ */
-
-    var profileWrap = document.querySelector('[data-profile-dropdown]');
-    var profileToggle = document.querySelector('[data-profile-toggle]');
-    var profileMenu = profileWrap ? profileWrap.querySelector('.app-profile-menu') : null;
-
-    function closeAllDropdowns() {
-        if (profileMenu) profileMenu.hidden = true;
-    }
-
-    if (profileToggle && profileMenu) {
-        profileToggle.addEventListener('click', function (e) {
-            e.stopPropagation();
-            profileMenu.hidden = !profileMenu.hidden;
-        });
-
-        // Close when clicking outside
-        document.addEventListener('click', function (e) {
-            if (!profileWrap.contains(e.target)) {
-                profileMenu.hidden = true;
+        if (event.key === 'Tab') {
+            const panel = drawerOpen ? sidebar : activeModal?.querySelector('.txn-modal-panel');
+            if (!panel) return;
+            const controls = [...panel.querySelectorAll(focusable)].filter(control => control.getClientRects().length);
+            if (!controls.length) return;
+            const first = controls[0];
+            const last = controls[controls.length - 1];
+            if (event.shiftKey && (document.activeElement === first || document.activeElement === panel)) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
             }
-        });
-    }
-
-    /* ------------------------------------------------------------------ */
-    /* Notification toggle (UI only)                                       */
-    /* ------------------------------------------------------------------ */
-
-    var notifBtn = document.querySelector('[data-notification-toggle]');
-    if (notifBtn) {
-        notifBtn.addEventListener('click', function () {
-            notifBtn.classList.toggle('is-active');
-        });
-    }
-
-    /* ------------------------------------------------------------------ */
-    /* Global keyboard shortcut: "/" focuses search                        */
-    /* ------------------------------------------------------------------ */
-
-    var searchInput = document.querySelector('.app-search-input');
-    document.addEventListener('keydown', function (e) {
-        if (e.key === '/' && searchInput && !/input|textarea|select/i.test(document.activeElement.tagName)) {
-            e.preventDefault();
-            searchInput.focus();
+        }
+        const search = document.querySelector('.app-search-input');
+        if (event.key === '/' && search?.getClientRects().length &&
+            !activeModal && !drawerOpen && !event.target.closest('input,textarea,select,[contenteditable]')) {
+            event.preventDefault();
+            search.focus();
         }
     });
-
-    /* ------------------------------------------------------------------ */
-    /* Re-run lucide icon rendering whenever dynamic elements change       */
-    /* ------------------------------------------------------------------ */
 
     window.Spendly = {
-        refreshIcons: function () {
-            if (window.lucide) window.lucide.createIcons();
+        refreshIcons() {
+            window.lucide?.createIcons();
         }
     };
 })();
-

@@ -60,7 +60,6 @@
         if (filterForm) {
             var sortSelect = document.getElementById("filterSort");
             var perPageSelect = document.getElementById("filterPerPage");
-            var resetBtn = document.getElementById("filterReset");
             var searchInput = document.getElementById("filterSearch");
 
             function submitFilter() {
@@ -81,14 +80,6 @@
                 searchInput.addEventListener("input", function () {
                     clearTimeout(debounceTimer);
                     debounceTimer = setTimeout(submitFilter, 450);
-                });
-            }
-
-            // Reset filters.
-            if (resetBtn) {
-                resetBtn.addEventListener("click", function () {
-                    window.location.href = resetBtn.getAttribute("data-href") ||
-                        (filterForm.getAttribute("action") || "/categories");
                 });
             }
         }

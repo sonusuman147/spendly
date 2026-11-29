@@ -126,17 +126,18 @@
                     </div>
                     <div class="cat-filter-actions">
                         <span class="filter-result-count">Showing {{ pagination.total }} categor{{ 'y' if pagination.total == 1 else 'ies' }}</span>
-                        <button type="button" class="filter-reset-btn" id="filterReset">
+                        <button type="submit" class="filter-apply-btn">Apply</button>
+                        <a class="filter-reset-btn" href="{{ url_for('categories.categories') }}">
                             <i data-lucide="rotate-ccw" width="14" height="14"></i>
                             Reset
-                        </button>
+                        </a>
                     </div>
                 </div>
             </form>
 
             <!-- ============ Categories Table ============ -->
             <div class="cat-table-card">
-                <div class="cat-table-scroll">
+                <div class="cat-table-scroll" data-table-scroll tabindex="0" role="region" aria-label="Categories">
                     <table class="cat-table">
                         <thead>
                             <tr>
@@ -333,3 +334,6 @@
 
 {% endblock %}
 
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/categories.js') }}" defer></script>
+{% endblock %}

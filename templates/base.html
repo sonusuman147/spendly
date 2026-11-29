@@ -22,6 +22,7 @@
     {% block head %}{% endblock %}
     <!-- Global control design system — must load after page CSS -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/controls.css') }}?v=3">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/responsive.css') }}">
 </head>
 <body data-accent="{{ app_accent }}">
 
@@ -148,7 +149,7 @@
             <!-- Top header -->
             <header class="app-header">
                 <div class="app-header-left">
-                    <button type="button" class="app-hamburger" data-sidebar-toggle aria-label="Toggle sidebar">
+                    <button type="button" class="app-hamburger" data-sidebar-toggle aria-label="Toggle sidebar" aria-controls="appSidebar" aria-expanded="true">
                         <i data-lucide="menu"></i>
                     </button>
                     <div class="app-heading">
@@ -164,18 +165,11 @@
                 </div>
 
                 <div class="app-header-right">
-                    <!-- Search (UI only) -->
-                    <div class="app-search">
+                    <form class="app-search" action="{{ url_for('ledger.transactions') }}" method="get" role="search">
                         <i data-lucide="search" class="app-search-icon"></i>
-                        <input type="search" class="app-search-input" placeholder="Search…" aria-label="Search">
+                        <input type="search" class="app-search-input" name="search" placeholder="Search transactions…" aria-label="Search transactions">
                         <kbd class="app-search-kbd">/</kbd>
-                    </div>
-
-                    <!-- Notification (UI only) -->
-                    <button type="button" class="app-icon-btn" data-notification-toggle aria-label="Notifications">
-                        <i data-lucide="bell"></i>
-                        <span class="app-notif-dot"></span>
-                    </button>
+                    </form>
 
                     <!-- Theme switch -->
                     <div class="theme-field app-theme-field">
@@ -212,12 +206,12 @@
 
                     <!-- User profile dropdown -->
                     <div class="app-profile" data-profile-dropdown>
-                        <button type="button" class="app-profile-btn" data-profile-toggle aria-label="User menu">
+                        <button type="button" class="app-profile-btn" data-profile-toggle aria-label="User menu" aria-expanded="false" aria-controls="appProfileMenu">
                             <span class="app-profile-avatar">{{ shell_name[:1].upper() }}{% if ' ' in shell_name %}{{ shell_name.split()[-1][:1].upper() }}{% endif %}</span>
                             <span class="app-profile-name">{{ shell_name.split()[0] }}</span>
                             <i data-lucide="chevron-down" class="app-profile-chevron"></i>
                         </button>
-                        <div class="app-profile-menu" hidden>
+                        <div class="app-profile-menu" id="appProfileMenu" hidden>
                             <div class="app-profile-menu-head">
                                 <strong>{{ shell_name }}</strong>
                                 <span>{{ user.email if user else (session.get('user_email') or '') }}</span>
@@ -307,13 +301,14 @@
     {% block head_pub %}{% endblock %}
     <!-- Global control design system — must load after page CSS -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/controls.css') }}?v=3">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/responsive.css') }}">
 </head>
 <body data-accent="{{ accent_color_name|default('green') }}">
 
     <!-- =============================================================== -->
     <!-- PUBLIC SHELL — Landing / Auth / Legal                            -->
     <!-- =============================================================== -->
-    <nav class="navbar">
+    <nav class="navbar" aria-label="Main navigation">
         <div class="nav-inner">
             <a href="{{ url_for('accounts.landing') }}" class="nav-brand">
                 <span class="brand-icon">◈</span>
