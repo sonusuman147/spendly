@@ -49,7 +49,7 @@
     {% endwith %}
 
     <!-- ============ Filter Bar ============ -->
-    <form class="reports-filter-bar" id="reportFilterForm" method="GET" action="{{ url_for('reports') }}">
+    <form class="reports-filter-bar" id="reportFilterForm" method="GET" action="{{ url_for('overview.reports') }}">
         <div class="reports-filter-grid">
             <label class="txn-filter-field">
                 <span class="txn-filter-label">From date</span>
@@ -85,7 +85,7 @@
                 {% if has_active_filters %}Showing filtered report{% else %}Report generated for the last 6 months{% endif %}
             </span>
             <div class="reports-filter-actions">
-                <a href="{{ url_for('reports') }}" class="filter-reset-btn" id="reportFilterReset">
+                <a href="{{ url_for('overview.reports') }}" class="filter-reset-btn" id="reportFilterReset">
                     <i data-lucide="rotate-ccw" width="14" height="14"></i>
                     Reset
                 </a>
@@ -187,7 +187,7 @@
         <div class="report-empty-icon"><i data-lucide="bar-chart-3" width="48" height="48"></i></div>
         <h2 class="report-empty-title">No report data</h2>
         <p class="report-empty-text" id="reportEmptyText">No expenses match your current filters. Try widening the date range or clearing the filters.</p>
-        <a href="{{ url_for('reports') }}" class="btn-ghost" id="reportEmptyReset">Reset filters</a>
+        <a href="{{ url_for('overview.reports') }}" class="btn-ghost" id="reportEmptyReset">Reset filters</a>
     </div>
 
     <!-- ============ Report Content ============ -->
@@ -378,7 +378,7 @@
     <div class="reports-quick">
         <h3 class="reports-quick-title">Quick Actions</h3>
         <div class="reports-quick-grid">
-            <a href="{{ url_for('list_expenses') }}" class="quick-action-card">
+            <a href="{{ url_for('ledger.list_expenses') }}" class="quick-action-card">
                 <div class="quick-action-icon" style="--qa-accent: var(--accent)">
                     <i data-lucide="receipt"></i>
                 </div>
@@ -387,7 +387,7 @@
                     <p class="quick-action-desc">Drill into the full ledger of transactions.</p>
                 </div>
             </a>
-            <a href="{{ url_for('categories') }}" class="quick-action-card">
+            <a href="{{ url_for('categories.categories') }}" class="quick-action-card">
                 <div class="quick-action-icon" style="--qa-accent: var(--accent-2)">
                     <i data-lucide="tags"></i>
                 </div>
@@ -396,7 +396,7 @@
                     <p class="quick-action-desc">Organise and tune your spending categories.</p>
                 </div>
             </a>
-            <a href="{{ url_for('categories_analytics') }}" class="quick-action-card">
+            <a href="{{ url_for('categories.categories_analytics') }}" class="quick-action-card">
                 <div class="quick-action-icon" style="--qa-accent: var(--success)">
                     <i data-lucide="pie-chart"></i>
                 </div>
@@ -405,7 +405,7 @@
                     <p class="quick-action-desc">Dive deeper into category-based insights.</p>
                 </div>
             </a>
-            <a href="{{ url_for('transactions') }}" class="quick-action-card">
+            <a href="{{ url_for('ledger.transactions') }}" class="quick-action-card">
                 <div class="quick-action-icon" style="--qa-accent: var(--bar-shopping)">
                     <i data-lucide="arrow-left-right"></i>
                 </div>
@@ -434,13 +434,13 @@
     window.SPENDLY_REPORTS = {
         report: {{ report | tojson }},
         urls: {
-            expenses: {{ url_for('list_expenses') | tojson }},
-            transactions: {{ url_for('transactions') | tojson }},
-            categories: {{ url_for('categories') | tojson }}
+            expenses: {{ url_for('ledger.list_expenses') | tojson }},
+            transactions: {{ url_for('ledger.transactions') | tojson }},
+            categories: {{ url_for('categories.categories') | tojson }}
         }
     };
 </script>
 <script src="{{ url_for('static', filename='js/reports.js') }}"></script>
-<script>lucide.createIcons();</script>
+<script>window.lucide?.createIcons();</script>
 {% endblock %}
 

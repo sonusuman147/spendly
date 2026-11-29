@@ -7,7 +7,7 @@
 {% block breadcrumb %}
 <span>Home</span>
 <span class="app-breadcrumb-sep">/</span>
-<a href="{{ url_for('categories') }}" class="app-breadcrumb-link">Categories</a>
+<a href="{{ url_for('categories.categories') }}" class="app-breadcrumb-link">Categories</a>
 <span class="app-breadcrumb-sep">/</span>
 <span class="app-breadcrumb-current">Analytics</span>
 {% endblock %}
@@ -26,7 +26,7 @@
             <p class="categories-subtitle">Understand where your money goes by category.</p>
         </div>
         <div class="categories-header-actions">
-            <a href="{{ url_for('categories') }}" class="btn-export">
+            <a href="{{ url_for('categories.categories') }}" class="btn-export">
                 <i data-lucide="arrow-left" width="16" height="16"></i>
                 Back to Categories
             </a>

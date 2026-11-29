@@ -145,7 +145,7 @@
       </details>
       <details class="help-faq-item">
         <summary class="help-faq-q"><span class="help-faq-q-icon"><i data-lucide="plus"></i></span><span class="help-faq-q-text">Is my financial data secure and private?</span></summary>
-        <div class="help-faq-a"><p>Yes. Spendly uses secure, hashed passwords, and your data is never sold or shared with third parties. You control everything under <strong>Settings → Data & Privacy</strong>. See our <a href="{{ url_for('privacy') }}" class="help-inline-link">Privacy Policy</a> and <a href="{{ url_for('terms') }}" class="help-inline-link">Terms & Conditions</a>.</p></div>
+        <div class="help-faq-a"><p>Yes. Spendly uses secure, hashed passwords, and your data is never sold or shared with third parties. You control everything under <strong>Settings → Data & Privacy</strong>. See our <a href="{{ url_for('public.privacy') }}" class="help-inline-link">Privacy Policy</a> and <a href="{{ url_for('public.terms') }}" class="help-inline-link">Terms & Conditions</a>.</p></div>
       </details>
     </div>
   </div>
@@ -242,10 +242,10 @@
         </div>
       </div>
       <div class="help-resources-list">
-        <a href="{{ url_for('reports') }}" class="help-resource-link"><i data-lucide="bar-chart-3" class="help-resource-icon"></i><span class="help-resource-copy"><span class="help-resource-title">Understanding your Reports</span><span class="help-resource-desc">Learn how to read spending trends and insights.</span></span><i data-lucide="arrow-right" class="help-resource-arrow"></i></a>
-        <a href="{{ url_for('budgets') }}" class="help-resource-link"><i data-lucide="piggy-bank" class="help-resource-icon"></i><span class="help-resource-copy"><span class="help-resource-title">Budgeting Best Practices</span><span class="help-resource-desc">Set realistic limits and crush your savings goals.</span></span><i data-lucide="arrow-right" class="help-resource-arrow"></i></a>
-        <a href="{{ url_for('privacy') }}" class="help-resource-link"><i data-lucide="shield-check" class="help-resource-icon"></i><span class="help-resource-copy"><span class="help-resource-title">Privacy Policy</span><span class="help-resource-desc">How Spendly handles your data.</span></span><i data-lucide="arrow-right" class="help-resource-arrow"></i></a>
-        <a href="{{ url_for('terms') }}" class="help-resource-link"><i data-lucide="file-text" class="help-resource-icon"></i><span class="help-resource-copy"><span class="help-resource-title">Terms & Conditions</span><span class="help-resource-desc">The official terms of using Spendly.</span></span><i data-lucide="arrow-right" class="help-resource-arrow"></i></a>
+        <a href="{{ url_for('overview.reports') }}" class="help-resource-link"><i data-lucide="bar-chart-3" class="help-resource-icon"></i><span class="help-resource-copy"><span class="help-resource-title">Understanding your Reports</span><span class="help-resource-desc">Learn how to read spending trends and insights.</span></span><i data-lucide="arrow-right" class="help-resource-arrow"></i></a>
+        <a href="{{ url_for('budgets.budgets') }}" class="help-resource-link"><i data-lucide="piggy-bank" class="help-resource-icon"></i><span class="help-resource-copy"><span class="help-resource-title">Budgeting Best Practices</span><span class="help-resource-desc">Set realistic limits and crush your savings goals.</span></span><i data-lucide="arrow-right" class="help-resource-arrow"></i></a>
+        <a href="{{ url_for('public.privacy') }}" class="help-resource-link"><i data-lucide="shield-check" class="help-resource-icon"></i><span class="help-resource-copy"><span class="help-resource-title">Privacy Policy</span><span class="help-resource-desc">How Spendly handles your data.</span></span><i data-lucide="arrow-right" class="help-resource-arrow"></i></a>
+        <a href="{{ url_for('public.terms') }}" class="help-resource-link"><i data-lucide="file-text" class="help-resource-icon"></i><span class="help-resource-copy"><span class="help-resource-title">Terms & Conditions</span><span class="help-resource-desc">The official terms of using Spendly.</span></span><i data-lucide="arrow-right" class="help-resource-arrow"></i></a>
       </div>
     </div>
   </div>
@@ -256,7 +256,8 @@
     <div class="txn-modal-panel">
       <div class="txn-modal-head"><h3 class="txn-modal-title">Contact Support</h3><button type="button" class="txn-modal-close" data-help-modal-close aria-label="Close"><i data-lucide="x"></i></button></div>
       <div class="txn-modal-body">
-        <form id="helpContactForm" action="{{ url_for('help_create_ticket') }}" method="POST" data-help-contact-form novalidate>
+        <form id="helpContactForm" action="{{ url_for('public.help_create_ticket') }}" method="POST" data-help-contact-form novalidate>
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
           <label class="help-form-group"><span class="help-form-label">Topic</span>
             <select name="topic" class="help-form-select" required>
               <option value="">Select a topic...</option>
@@ -304,5 +305,5 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/help.js') }}"></script>
-<script>lucide.createIcons();</script>
+<script>window.lucide?.createIcons();</script>
 {% endblock %}

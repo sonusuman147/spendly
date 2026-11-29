@@ -1,0 +1,16 @@
+.cash-flow { max-width: 74rem; margin: 0 auto; padding: clamp(1rem, 3vw, 2.5rem); }
+.finance-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); gap: 1.25rem; align-items: start; }
+.finance-panel { background: var(--paper-card); border: 1px solid var(--border); border-radius: 1rem; padding: clamp(1rem, 2vw, 1.5rem); }
+.finance-panel h2, .finance-panel h3 { font-family: var(--font-body); margin: 0 0 .8rem; }
+.finance-panel h3 { margin-top: 1.5rem; }
+.finance-panel p { color: var(--ink-muted); }
+.finance-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .75rem; align-items: end; }
+.finance-form label { display: grid; gap: .25rem; font-size: .875rem; }
+.finance-form input, .finance-form select { width: 100%; min-width: 0; border: 1px solid var(--border); background: var(--paper); color: var(--ink); padding: .6rem; border-radius: .5rem; font: inherit; }
+.finance-panel button { padding: .6rem .85rem; min-height: 2.5rem; border-radius: .5rem; background: var(--ink); color: var(--paper-card); border: 1px solid var(--ink); font: inherit; cursor: pointer; }
+.finance-panel .finance-secondary { background: var(--paper-card); color: var(--danger); border-color: var(--border); }
+.finance-panel details { border-top: 1px solid var(--border); padding: .65rem 0; }
+.finance-panel summary { cursor: pointer; overflow-wrap: anywhere; }
+.finance-panel details .finance-form { margin-top: .75rem; }
+.finance-panel > form:last-child { margin-top: .75rem; }
+.finance-panel nav { display: flex; gap: 1rem; }

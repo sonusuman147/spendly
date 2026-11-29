@@ -222,6 +222,7 @@
                 headers: {
                     'Content-Type': 'application/json',
                     'Accept': 'application/json',
+                    'X-CSRF-Token': form.elements._csrf.value,
                     'X-Requested-With': 'XMLHttpRequest'
                 },
                 body: JSON.stringify({

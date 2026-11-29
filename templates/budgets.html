@@ -29,11 +29,12 @@
                 <i data-lucide="plus" width="18" height="18"></i>
                 Create Budget
             </button>
-            <a href="{{ url_for('budgets_export') }}" class="btn-export" title="Download budgets as CSV">
+            <a href="{{ url_for('budgets.budgets_export') }}" class="btn-export" title="Download budgets as CSV">
                 <i data-lucide="download" width="18" height="18"></i>
                 Export
             </a>
-            <form method="POST" action="{{ url_for('reset_budgets') }}" class="budget-reset-form" data-budget-reset>
+            <form method="POST" action="{{ url_for('budgets.reset_budgets') }}" class="budget-reset-form" data-budget-reset>
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
                 <button type="submit" class="btn-export" title="Reset all budgets to defaults">
                     <i data-lucide="rotate-ccw" width="18" height="18"></i>
                     Reset Defaults
@@ -51,7 +52,7 @@
     {% endwith %}
 
     <!-- ============ Filter Bar ============ -->
-    <form class="budgets-filter-bar" id="budgetFilterForm" method="GET" action="{{ url_for('budgets') }}">
+    <form class="budgets-filter-bar" id="budgetFilterForm" method="GET" action="{{ url_for('budgets.budgets') }}">
         <div class="budgets-filter-grid">
             <label class="bgt-filter-field">
                 <span class="bgt-filter-label">Month</span>
@@ -92,7 +93,7 @@
                 {% endif %}
             </span>
             <div class="budgets-filter-actions">
-                <a href="{{ url_for('budgets') }}" class="filter-reset-btn" id="budgetFilterReset">
+                <a href="{{ url_for('budgets.budgets') }}" class="filter-reset-btn" id="budgetFilterReset">
                     <i data-lucide="rotate-ccw" width="14" height="14"></i>
                     Reset
                 </a>
@@ -199,7 +200,7 @@
                     <div class="budget-empty-icon"><i data-lucide="piggy-bank" width="48" height="48"></i></div>
                     <h2 class="budget-empty-title">No budgets match your filters</h2>
                     <p class="budget-empty-text">Try adjusting or clearing your filters to see all budgets.</p>
-                    <a href="{{ url_for('budgets') }}" class="btn-ghost">Reset filters</a>
+                    <a href="{{ url_for('budgets.budgets') }}" class="btn-ghost">Reset filters</a>
                 </div>
                 {% endif %}
             </div>
@@ -432,7 +433,7 @@
                                 <p class="quick-action-desc">Restore all budgets to default limits.</p>
                             </div>
                         </button>
-                        <a href="{{ url_for('budgets_export') }}" class="quick-action-card">
+                        <a href="{{ url_for('budgets.budgets_export') }}" class="quick-action-card">
                             <div class="quick-action-icon" style="--qa-accent: var(--bar-shopping)">
                                 <i data-lucide="download"></i>
                             </div>
@@ -492,7 +493,8 @@
                 </button>
             </div>
             <div class="txn-modal-body">
-                <form method="POST" action="{{ url_for('add_budget') }}" id="budgetForm">
+                <form method="POST" action="{{ url_for('budgets.add_budget') }}" id="budgetForm">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
                     <div class="bgt-form-grid">
                         <label class="bgt-filter-field">
                             <span class="bgt-filter-label">Category</span>
@@ -529,6 +531,7 @@
             <div class="txn-modal-body">
                 <p class="budget-delete-text" data-budget-delete-text>Are you sure you want to delete this budget?</p>
                 <form method="POST" action="" id="budgetDeleteForm">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
                     <div class="bgt-modal-actions">
                         <button type="button" class="btn-export" data-modal-close>Cancel</button>
                         <button type="submit" class="btn-budget btn-budget-danger">Delete Budget</button>
@@ -554,14 +557,14 @@
     window.SPENDLY_BUDGETS = {
         budget: {{ budget | tojson }},
         urls: {
-            add: {{ url_for('add_budget') | tojson }},
-            edit: {{ url_for('edit_budget', budget_id=0) | tojson }},
-            delete: {{ url_for('delete_budget_view', budget_id=0) | tojson }},
-            reset: {{ url_for('reset_budgets') | tojson }},
-            export: {{ url_for('budgets_export') | tojson }}
+            add: {{ url_for('budgets.add_budget') | tojson }},
+            edit: {{ url_for('budgets.edit_budget', budget_id=0) | tojson }},
+            delete: {{ url_for('budgets.delete_budget_view', budget_id=0) | tojson }},
+            reset: {{ url_for('budgets.reset_budgets') | tojson }},
+            export: {{ url_for('budgets.budgets_export') | tojson }}
         }
     };
 </script>
 <script src="{{ url_for('static', filename='js/budgets.js') }}"></script>
-<script>lucide.createIcons();</script>
+<script>window.lucide?.createIcons();</script>
 {% endblock %}

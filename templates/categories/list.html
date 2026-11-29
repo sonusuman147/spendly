@@ -25,7 +25,7 @@
             <p class="categories-subtitle">Organise your spending with categories, icons and colors.</p>
         </div>
         <div class="categories-header-actions">
-            <a href="{{ url_for('add_category') }}" class="btn-add">
+            <a href="{{ url_for('categories.add_category') }}" class="btn-add">
                 <i data-lucide="plus" width="18" height="18"></i>
                 Add Category
             </a>
@@ -91,7 +91,7 @@
         <div class="categories-main-col">
 
             <!-- ============ Filter / Sort Bar ============ -->
-            <form method="GET" action="{{ url_for('categories') }}" class="cat-filter-bar" id="categoryFilterForm">
+            <form method="GET" action="{{ url_for('categories.categories') }}" class="cat-filter-bar" id="categoryFilterForm">
                 <div class="filter-row filter-row-search">
                     <div class="filter-search-wrap">
                         <i data-lucide="search" class="filter-search-icon"></i>
@@ -158,7 +158,7 @@
                                             <i data-lucide="{{ cat.icon }}" class="cat-swatch-icon"></i>
                                         </span>
                                         <div class="cat-cell-copy">
-                                            <span class="cat-name"><a href="{{ url_for('view_category', category_id=cat.id) }}">{{ cat.name }}</a></span>
+                                            <span class="cat-name"><a href="{{ url_for('categories.view_category', category_id=cat.id) }}">{{ cat.name }}</a></span>
                                             <span class="cat-icon-name">{{ cat.icon }}</span>
                                         </div>
                                     </div>
@@ -172,13 +172,13 @@
                                 <td><span class="cat-date">{{ cat.created_at[:10] }}</span></td>
                                 <td class="actions-col">
                                     <span class="cat-actions">
-                                        <a href="{{ url_for('view_category', category_id=cat.id) }}" class="cat-icon-btn" title="View" aria-label="View category">
+                                        <a href="{{ url_for('categories.view_category', category_id=cat.id) }}" class="cat-icon-btn" title="View" aria-label="View category">
                                             <i data-lucide="eye" width="15" height="15"></i>
                                         </a>
-                                        <a href="{{ url_for('edit_category', category_id=cat.id) }}" class="cat-icon-btn" title="Edit" aria-label="Edit category">
+                                        <a href="{{ url_for('categories.edit_category', category_id=cat.id) }}" class="cat-icon-btn" title="Edit" aria-label="Edit category">
                                             <i data-lucide="pencil" width="15" height="15"></i>
                                         </a>
-                                        <a href="{{ url_for('delete_category_view', category_id=cat.id) }}" class="cat-icon-btn cat-icon-btn-danger" title="Delete" aria-label="Delete category">
+                                        <a href="{{ url_for('categories.delete_category_view', category_id=cat.id) }}" class="cat-icon-btn cat-icon-btn-danger" title="Delete" aria-label="Delete category">
                                             <i data-lucide="trash-2" width="15" height="15"></i>
                                         </a>
                                     </span>
@@ -192,11 +192,11 @@
                                         {% if has_search %}
                                         <h2 class="cat-empty-title">No matching categories</h2>
                                         <p class="cat-empty-text">Try adjusting or clearing your search.</p>
-                                        <a href="{{ url_for('categories') }}" class="btn-ghost">Reset filters</a>
+                                        <a href="{{ url_for('categories.categories') }}" class="btn-ghost">Reset filters</a>
                                         {% else %}
                                         <h2 class="cat-empty-title">No categories yet</h2>
                                         <p class="cat-empty-text">Create your first category to organise your spending.</p>
-                                        <a href="{{ url_for('add_category') }}" class="btn-primary">Add Category</a>
+                                        <a href="{{ url_for('categories.add_category') }}" class="btn-primary">Add Category</a>
                                         {% endif %}
                                     </div>
                                 </td>
@@ -209,12 +209,12 @@
                 <!-- Pagination -->
                 {% if pagination.pages > 1 %}
                 <div class="txn-pagination">
-                    <a href="{{ url_for('categories', page=pagination.page - 1, **query_args) if pagination.has_prev else '#' }}"
+                    <a href="{{ url_for('categories.categories', page=pagination.page - 1, **query_args) if pagination.has_prev else '#' }}"
                        class="page-btn {% if not pagination.has_prev %}is-disabled{% endif %}" aria-label="Previous page">
                         <i data-lucide="chevron-left" width="16" height="16"></i>
                     </a>
                     <span class="page-info">Page {{ pagination.page }} of {{ pagination.pages }}</span>
-                    <a href="{{ url_for('categories', page=pagination.page + 1, **query_args) if pagination.has_next else '#' }}"
+                    <a href="{{ url_for('categories.categories', page=pagination.page + 1, **query_args) if pagination.has_next else '#' }}"
                        class="page-btn {% if not pagination.has_next %}is-disabled{% endif %}" aria-label="Next page">
                         <i data-lucide="chevron-right" width="16" height="16"></i>
                     </a>
@@ -224,28 +224,28 @@
 
             <!-- ============ Quick Actions ============ -->
             <div class="cat-quick-actions">
-                <a href="{{ url_for('add_category') }}" class="cat-quick-card">
+                <a href="{{ url_for('categories.add_category') }}" class="cat-quick-card">
                     <div class="cat-quick-icon"><i data-lucide="plus" width="20" height="20"></i></div>
                     <div class="cat-quick-copy">
                         <span class="cat-quick-title">Create Category</span>
                         <span class="cat-quick-text">Add a new category with icon & color</span>
                     </div>
                 </a>
-                <a href="{{ url_for('merge_categories_view') }}" class="cat-quick-card">
+                <a href="{{ url_for('categories.merge_categories_view') }}" class="cat-quick-card">
                     <div class="cat-quick-icon"><i data-lucide="merge" width="20" height="20"></i></div>
                     <div class="cat-quick-copy">
                         <span class="cat-quick-title">Merge Categories</span>
                         <span class="cat-quick-text">Combine two categories into one</span>
                     </div>
                 </a>
-                <a href="{{ url_for('categories_export') }}" class="cat-quick-card">
+                <a href="{{ url_for('categories.categories_export') }}" class="cat-quick-card">
                     <div class="cat-quick-icon"><i data-lucide="download" width="20" height="20"></i></div>
                     <div class="cat-quick-copy">
                         <span class="cat-quick-title">Export Categories</span>
                         <span class="cat-quick-text">Download your categories as CSV</span>
                     </div>
                 </a>
-                <a href="{{ url_for('categories_analytics') }}" class="cat-quick-card">
+                <a href="{{ url_for('categories.categories_analytics') }}" class="cat-quick-card">
                     <div class="cat-quick-icon"><i data-lucide="bar-chart-3" width="20" height="20"></i></div>
                     <div class="cat-quick-copy">
                         <span class="cat-quick-title">Category Analytics</span>

@@ -25,11 +25,11 @@
             <p class="transactions-subtitle">Every expense, one clear ledger. Search, filter, and export with ease.</p>
         </div>
         <div class="transactions-header-actions">
-            <a href="{{ url_for('add_expense') }}" class="btn-add">
+            <a href="{{ url_for('ledger.add_expense') }}" class="btn-add">
                 <i data-lucide="plus" width="18" height="18"></i>
                 Add Transaction
             </a>
-            <a href="{{ url_for('transactions_export', **query_args) }}" class="btn-export">
+            <a href="{{ url_for('ledger.transactions_export', **query_args) }}" class="btn-export">
                 <i data-lucide="download" width="18" height="18"></i>
                 Export
             </a>
@@ -107,7 +107,7 @@
         <div class="transactions-main-col">
 
             <!-- ============ Advanced Filter Bar (server-side via GET) ============ -->
-            <form method="GET" action="{{ url_for('transactions') }}" class="txn-filter-bar" id="filterForm">
+            <form method="GET" action="{{ url_for('ledger.transactions') }}" class="txn-filter-bar" id="filterForm">
                 <div class="filter-row filter-row-search">
                     <div class="filter-search-wrap">
                         <i data-lucide="search" class="filter-search-icon"></i>
@@ -176,7 +176,8 @@
             <!-- Bulk delete success feedback target (client-side) -->
 
             <!-- ============ Bulk Selection Bar ============ -->
-            <form method="POST" action="{{ url_for('transactions_bulk_delete', **query_args) }}" class="txn-bulk-bar" id="bulkForm" hidden>
+            <form method="POST" action="{{ url_for('ledger.transactions_bulk_delete', **query_args) }}" class="txn-bulk-bar" id="bulkForm" hidden>
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
                 <div class="txn-bulk-info">
                     <input type="checkbox" id="bulkSelectAll" class="txn-checkbox" aria-label="Select all on page">
                     <span id="bulkCountLabel">0 selected</span>
@@ -226,10 +227,10 @@
                                         <button type="button" class="txn-icon-btn row-view" data-id="{{ txn.id }}" title="View" aria-label="View transaction">
                                             <i data-lucide="eye" width="15" height="15"></i>
                                         </button>
-                                        <a href="{{ url_for('edit_expense', id=txn.id) }}" class="txn-icon-btn" title="Edit" aria-label="Edit transaction">
+                                        <a href="{{ url_for('ledger.edit_expense', id=txn.id) }}" class="txn-icon-btn" title="Edit" aria-label="Edit transaction">
                                             <i data-lucide="pencil" width="15" height="15"></i>
                                         </a>
-                                        <a href="{{ url_for('delete_expense_view', id=txn.id) }}" class="txn-icon-btn txn-icon-btn-danger" title="Delete" aria-label="Delete transaction">
+                                        <a href="{{ url_for('ledger.delete_expense_view', id=txn.id) }}" class="txn-icon-btn txn-icon-btn-danger" title="Delete" aria-label="Delete transaction">
                                             <i data-lucide="trash-2" width="15" height="15"></i>
                                         </a>
                                     </span>
@@ -247,7 +248,7 @@
                     <div class="txn-empty-icon"><i data-lucide="receipt" width="48" height="48"></i></div>
                     <h2 class="txn-empty-title">No transactions yet</h2>
                     <p class="txn-empty-text">Add your first transaction to start building your ledger.</p>
-                    <a href="{{ url_for('add_expense') }}" class="btn-primary">Add Transaction</a>
+                    <a href="{{ url_for('ledger.add_expense') }}" class="btn-primary">Add Transaction</a>
                 </div>
 
                 <!-- Empty state (filters match nothing) -->
@@ -255,18 +256,18 @@
                     <div class="txn-empty-icon"><i data-lucide="search-x" width="48" height="48"></i></div>
                     <h2 class="txn-empty-title">No matching transactions</h2>
                     <p class="txn-empty-text">Try adjusting or clearing your filters.</p>
-                    <a href="{{ url_for('transactions') }}" class="btn-ghost" id="emptyResetBtn">Reset filters</a>
+                    <a href="{{ url_for('ledger.transactions') }}" class="btn-ghost" id="emptyResetBtn">Reset filters</a>
                 </div>
 
                 <!-- Pagination (server-rendered links) -->
                 {% if pagination.pages > 1 %}
                 <div class="txn-pagination" id="pagination">
-                    <a href="{{ url_for('transactions', page=pagination.page - 1, **query_args) if pagination.has_prev else '#' }}"
+                    <a href="{{ url_for('ledger.transactions', page=pagination.page - 1, **query_args) if pagination.has_prev else '#' }}"
                        class="page-btn {% if not pagination.has_prev %}is-disabled{% endif %}" id="pagePrev" aria-label="Previous page">
                         <i data-lucide="chevron-left" width="16" height="16"></i>
                     </a>
                     <span class="page-info" id="pageInfo">Page {{ pagination.page }} of {{ pagination.pages }}</span>
-                    <a href="{{ url_for('transactions', page=pagination.page + 1, **query_args) if pagination.has_next else '#' }}"
+                    <a href="{{ url_for('ledger.transactions', page=pagination.page + 1, **query_args) if pagination.has_next else '#' }}"
                        class="page-btn {% if not pagination.has_next %}is-disabled{% endif %}" id="pageNext" aria-label="Next page">
                         <i data-lucide="chevron-right" width="16" height="16"></i>
                     </a>
@@ -346,9 +347,9 @@
         queryArgs: {{ query_args | tojson }},
         filters: {{ filters | tojson }},
         urls: {
-            exportBase: {{ url_for('transactions_export') | tojson }},
-            edit: {{ url_for('edit_expense', id=0) | tojson }},
-            delete: {{ url_for('delete_expense_view', id=0) | tojson }}
+            exportBase: {{ url_for('ledger.transactions_export') | tojson }},
+            edit: {{ url_for('ledger.edit_expense', id=0) | tojson }},
+            delete: {{ url_for('ledger.delete_expense_view', id=0) | tojson }}
         }
     };
 </script>

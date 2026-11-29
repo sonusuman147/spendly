@@ -7,7 +7,7 @@
 {% block breadcrumb %}
 <span>Home</span>
 <span class="app-breadcrumb-sep">/</span>
-<a href="{{ url_for('categories') }}" class="app-breadcrumb-link">Categories</a>
+<a href="{{ url_for('categories.categories') }}" class="app-breadcrumb-link">Categories</a>
 <span class="app-breadcrumb-sep">/</span>
 <span class="app-breadcrumb-current">Delete</span>
 {% endblock %}
@@ -61,7 +61,8 @@
                 </div>
             </div>
 
-            <form method="POST" action="{{ url_for('delete_category_view', category_id=category.id) }}">
+            <form method="POST" action="{{ url_for('categories.delete_category_view', category_id=category.id) }}">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
                 {% if in_use %}
                 <label class="cat-confirm-row">
                     <input type="checkbox" name="confirm" value="yes" id="confirmDelete" class="txn-checkbox">
@@ -74,7 +75,7 @@
                         <i data-lucide="trash-2" width="16" height="16"></i>
                         Yes, delete category
                     </button>
-                    <a href="{{ url_for('categories') }}" class="btn-cancel">Cancel</a>
+                    <a href="{{ url_for('categories.categories') }}" class="btn-cancel">Cancel</a>
                 </div>
             </form>
         </div>

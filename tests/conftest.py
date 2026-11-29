@@ -36,6 +36,8 @@ def app():
 
     flask_app.config.update(
         TESTING=True,
+        CSRF_ENABLED=False,
+        RATE_LIMIT_ENABLED=False,
         SECRET_KEY="test-secret-key",
     )
 
@@ -50,6 +52,9 @@ def app():
         conn = db_module.get_db()
         conn.execute("PRAGMA foreign_keys = OFF")
         conn.execute("DELETE FROM activities")
+        conn.execute("DELETE FROM auth_attempts")
+        conn.execute("DELETE FROM income")
+        conn.execute("DELETE FROM recurring_transactions")
         conn.execute("DELETE FROM expenses")
         conn.execute("DELETE FROM categories")
         conn.execute("DELETE FROM goals")

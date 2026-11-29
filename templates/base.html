@@ -1,3 +1,4 @@
+{% set active_endpoint = (request.endpoint or '').split('.')[-1] %}
 {% if session.user_id %}
 {% set app_theme = user_prefs['theme'] if user_prefs is defined and user_prefs and user_prefs.get('theme') in ['light', 'dark', 'system'] else 'dark' %}
 {% set app_accent = accent_color_name if accent_color_name is defined else 'green' %}
@@ -5,6 +6,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Spendly{% endblock %}</title>
     <script>
@@ -36,7 +38,7 @@
 
             <!-- Logo row -->
             <div class="sidebar-brand">
-                <a href="{{ url_for('dashboard') }}" class="sidebar-logo" aria-label="Spendly dashboard">
+                <a href="{{ url_for('overview.dashboard') }}" class="sidebar-logo" aria-label="Spendly dashboard">
                     <span class="sidebar-logo-mark">◈</span>
                     <span class="sidebar-logo-text">Spendly</span>
                 </a>
@@ -65,55 +67,61 @@
                 <p class="sidebar-nav-label">Menu</p>
                 <ul class="sidebar-menu">
                     <li>
-                        <a href="{{ url_for('dashboard') }}" class="sidebar-link {% if request.endpoint == 'dashboard' %}active{% endif %}">
+                        <a href="{{ url_for('overview.dashboard') }}" class="sidebar-link {% if active_endpoint == 'dashboard' %}active{% endif %}">
                             <i data-lucide="layout-dashboard" class="sidebar-link-icon"></i>
                             <span class="sidebar-link-text">Dashboard</span>
                         </a>
                     </li>
                     <li>
-                        <a href="{{ url_for('list_expenses') }}" class="sidebar-link {% if request.endpoint in ['list_expenses', 'add_expense', 'edit_expense', 'delete_expense_view'] %}active{% endif %}">
+                        <a href="{{ url_for('ledger.list_expenses') }}" class="sidebar-link {% if active_endpoint in ['list_expenses', 'add_expense', 'edit_expense', 'delete_expense_view'] %}active{% endif %}">
                             <i data-lucide="wallet" class="sidebar-link-icon"></i>
                             <span class="sidebar-link-text">Expenses</span>
                         </a>
                     </li>
                     <li>
-                        <a href="{{ url_for('transactions') }}" class="sidebar-link {% if request.endpoint == 'transactions' %}active{% endif %}">
+                        <a href="{{ url_for('finance.cash_flow') }}" class="sidebar-link {% if active_endpoint == 'cash_flow' %}active{% endif %}">
+                            <i data-lucide="arrow-left-right" class="sidebar-link-icon"></i>
+                            <span class="sidebar-link-text">Cash flow</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{{ url_for('ledger.transactions') }}" class="sidebar-link {% if active_endpoint == 'transactions' %}active{% endif %}">
                             <i data-lucide="arrow-left-right" class="sidebar-link-icon"></i>
                             <span class="sidebar-link-text">Transactions</span>
                         </a>
                     </li>
                     <li>
-                        <a href="{{ url_for('categories') }}" class="sidebar-link {% if request.endpoint in ['categories', 'add_category', 'view_category', 'edit_category', 'delete_category_view', 'merge_categories_view', 'categories_export', 'categories_analytics'] %}active{% endif %}">
+                        <a href="{{ url_for('categories.categories') }}" class="sidebar-link {% if active_endpoint in ['categories', 'add_category', 'view_category', 'edit_category', 'delete_category_view', 'merge_categories_view', 'categories_export', 'categories_analytics'] %}active{% endif %}">
                             <i data-lucide="tags" class="sidebar-link-icon"></i>
                             <span class="sidebar-link-text">Categories</span>
                         </a>
                     </li>
                     <li>
-                        <a href="{{ url_for('reports') }}" class="sidebar-link {% if request.endpoint == 'reports' %}active{% endif %}">
+                        <a href="{{ url_for('overview.reports') }}" class="sidebar-link {% if active_endpoint == 'reports' %}active{% endif %}">
                             <i data-lucide="bar-chart-3" class="sidebar-link-icon"></i>
                             <span class="sidebar-link-text">Reports</span>
                         </a>
                     </li>
 <li>
-                        <a href="{{ url_for('budgets') }}" class="sidebar-link {% if request.endpoint == 'budgets' %}active{% endif %}">
+                        <a href="{{ url_for('budgets.budgets') }}" class="sidebar-link {% if active_endpoint == 'budgets' %}active{% endif %}">
                             <i data-lucide="piggy-bank" class="sidebar-link-icon"></i>
                             <span class="sidebar-link-text">Budgets</span>
                         </a>
                     </li>
                     <li>
-                        <a href="{{ url_for('goals') }}" class="sidebar-link {% if request.endpoint in ['goals', 'add_goal', 'edit_goal', 'delete_goal_view', 'add_goal_funds_view', 'goals_export'] %}active{% endif %}">
+                        <a href="{{ url_for('goals.goals') }}" class="sidebar-link {% if active_endpoint in ['goals', 'add_goal', 'edit_goal', 'delete_goal_view', 'add_goal_funds_view', 'goals_export'] %}active{% endif %}">
                             <i data-lucide="target" class="sidebar-link-icon"></i>
                             <span class="sidebar-link-text">Goals</span>
                         </a>
                     </li>
                     <li>
-                        <a href="{{ url_for('settings') }}" class="sidebar-link {% if request.endpoint == 'settings' %}active{% endif %}">
+                        <a href="{{ url_for('settings.settings') }}" class="sidebar-link {% if active_endpoint == 'settings' %}active{% endif %}">
                             <i data-lucide="settings" class="sidebar-link-icon"></i>
                             <span class="sidebar-link-text">Settings</span>
                         </a>
                     </li>
                     <li>
-                        <a href="{{ url_for('help') }}" class="sidebar-link {% if request.endpoint == 'help' %}active{% endif %}">
+                        <a href="{{ url_for('public.help') }}" class="sidebar-link {% if active_endpoint == 'help' %}active{% endif %}">
                             <i data-lucide="circle-help" class="sidebar-link-icon"></i>
                             <span class="sidebar-link-text">Help &amp; Support</span>
                         </a>
@@ -123,10 +131,13 @@
 
             <!-- Sidebar footer -->
             <div class="sidebar-footer">
-                <a href="{{ url_for('logout') }}" class="sidebar-signout">
-                    <i data-lucide="log-out" class="sidebar-link-icon"></i>
-                    <span class="sidebar-link-text">Sign Out</span>
-                </a>
+                <form action="{{ url_for('accounts.logout') }}" method="post" class="signout-form">
+                    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                    <button type="submit" class="sidebar-signout">
+                        <i data-lucide="log-out" class="sidebar-link-icon"></i>
+                        <span class="sidebar-link-text">Sign Out</span>
+                    </button>
+                </form>
                 <p class="sidebar-copy">© 2026 Spendly</p>
             </div>
         </aside>
@@ -211,23 +222,26 @@
                                 <strong>{{ shell_name }}</strong>
                                 <span>{{ user.email if user else (session.get('user_email') or '') }}</span>
                             </div>
-                            <a href="{{ url_for('dashboard') }}" class="app-profile-menu-item">
+                            <a href="{{ url_for('overview.dashboard') }}" class="app-profile-menu-item">
                                 <i data-lucide="user" class="app-profile-menu-icon"></i>
                                 My Dashboard
                             </a>
-                            <a href="{{ url_for('profile_edit') }}" class="app-profile-menu-item">
+                            <a href="{{ url_for('accounts.profile_edit') }}" class="app-profile-menu-item">
                                 <i data-lucide="settings" class="app-profile-menu-icon"></i>
                                 Profile Settings
                             </a>
-                            <a href="{{ url_for('profile_edit') }}" class="app-profile-menu-item">
+                            <a href="{{ url_for('accounts.profile_edit') }}" class="app-profile-menu-item">
                                 <i data-lucide="lock" class="app-profile-menu-icon"></i>
                                 Change Password
                             </a>
                             <div class="app-profile-menu-sep"></div>
-                            <a href="{{ url_for('logout') }}" class="app-profile-menu-item app-profile-menu-danger">
-                                <i data-lucide="log-out" class="app-profile-menu-icon"></i>
-                                Sign Out
-                            </a>
+                            <form action="{{ url_for('accounts.logout') }}" method="post" class="signout-form">
+                                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                                <button type="submit" class="app-profile-menu-item app-profile-menu-danger">
+                                    <i data-lucide="log-out" class="app-profile-menu-icon"></i>
+                                    Sign Out
+                                </button>
+                            </form>
                         </div>
                     </div>
                 </div>
@@ -242,7 +256,7 @@
 
 <script src="{{ url_for('static', filename='js/main.js') }}"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
-    <script>document.addEventListener("DOMContentLoaded", lucide.createIcons);</script>
+    <script>document.addEventListener("DOMContentLoaded", () => window.lucide?.createIcons());</script>
     <script>
         (function () {
             // The server marks the persisted theme radio as checked, so the
@@ -253,14 +267,16 @@
                 input.addEventListener('change', function () {
                     if (!input.checked) return;
                     localStorage.setItem('spendly-theme', input.value);
-                    var data = new FormData();
-                    data.append('theme', input.value);
-                    fetch('/settings/theme', {
+                    fetch({{ url_for('settings.settings_theme')|tojson }}, {
                         method: 'POST',
-                        body: data,
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content
+                        },
+                        body: JSON.stringify({ theme: input.value }),
                         credentials: 'same-origin'
                     }).catch(function () {
-                        /* keep the local theme even if the network call fails */
+                        /* Keep the selected theme for the current page. */
                     });
                 });
             });
@@ -275,6 +291,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title_pub %}Spendly{% endblock %}</title>
     <script>
@@ -298,21 +315,24 @@
     <!-- =============================================================== -->
     <nav class="navbar">
         <div class="nav-inner">
-            <a href="{{ url_for('landing') }}" class="nav-brand">
+            <a href="{{ url_for('accounts.landing') }}" class="nav-brand">
                 <span class="brand-icon">◈</span>
                 <span class="brand-name">Spendly</span>
             </a>
             <div class="nav-links">
                 {% if session.user_id %}
-                <a href="{{ url_for('list_expenses') }}">Expenses</a>
-                <a href="{{ url_for('dashboard') }}">Dashboard</a>
-                <a href="{{ url_for('logout') }}" class="nav-signout">
-                    <i data-lucide="log-out" class="btn-icon"></i>
-                    Sign out
-                </a>
+                <a href="{{ url_for('ledger.list_expenses') }}">Expenses</a>
+                <a href="{{ url_for('overview.dashboard') }}">Dashboard</a>
+                <form action="{{ url_for('accounts.logout') }}" method="post" class="signout-form">
+                    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                    <button type="submit" class="nav-signout">
+                        <i data-lucide="log-out" class="btn-icon"></i>
+                        Sign out
+                    </button>
+                </form>
                 {% else %}
-                <a href="{{ url_for('login') }}">Sign in</a>
-                <a href="{{ url_for('register') }}" class="nav-cta">Get started</a>
+                <a href="{{ url_for('accounts.login') }}">Sign in</a>
+                <a href="{{ url_for('accounts.register') }}" class="nav-cta">Get started</a>
                 {% endif %}
 
                 <div class="theme-field">
@@ -362,9 +382,9 @@
             </div>
             <p class="footer-tagline">Track every rupee. Own your finances.</p>
             <div class="footer-legal">
-                <a href="{{ url_for('privacy') }}">Privacy Policy</a>
+                <a href="{{ url_for('public.privacy') }}">Privacy Policy</a>
                 <span class="footer-legal-sep">&amp;</span>
-                <a href="{{ url_for('terms') }}">Terms &amp; Conditions</a>
+                <a href="{{ url_for('public.terms') }}">Terms &amp; Conditions</a>
             </div>
             <p class="footer-copy">&copy; 2026 Spendly. All rights reserved.</p>
         </div>
@@ -372,7 +392,7 @@
 
 <script src="{{ url_for('static', filename='js/main.js') }}"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
-    <script>document.addEventListener("DOMContentLoaded", lucide.createIcons);</script>
+    <script>document.addEventListener("DOMContentLoaded", () => window.lucide?.createIcons());</script>
     <script>
         (function () {
             var pending = document.documentElement.dataset.pendingTheme;

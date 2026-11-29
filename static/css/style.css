@@ -1605,3 +1605,8 @@ button { font-family: var(--font-body); }
     }
 }
 
+
+.signout-form button { background: transparent; font-family: inherit; cursor: pointer; }
+.signout-form :is(.sidebar-signout, .app-profile-menu-item) { border: 0; width: 100%; text-align: start; }
+.app-hamburger i[data-lucide="menu"]::before { content: "☰"; font-style: normal; }
+.sidebar-close-btn i[data-lucide="x"]::before { content: "×"; font-style: normal; }

@@ -298,7 +298,7 @@
     function saveChanges() {
         var form = buildSettingsForm();
         document.body.appendChild(form);
-        form.submit();
+        submitSecureForm(form);
     }
 
     function bindSaveActions() {
@@ -443,7 +443,7 @@
             submitForm.appendChild(confirmField);
 
             document.body.appendChild(submitForm);
-            submitForm.submit();
+            submitSecureForm(submitForm);
         });
     }
 
@@ -467,7 +467,7 @@
                 field.value = sessionId;
                 form.appendChild(field);
                 document.body.appendChild(form);
-                form.submit();
+                submitSecureForm(form);
             });
         });
     }
@@ -548,13 +548,22 @@
     /* Submit Helper                                                       */
     /* ------------------------------------------------------------------ */
 
+    function submitSecureForm(form) {
+        var token = document.createElement('input');
+        token.type = 'hidden';
+        token.name = '_csrf';
+        token.value = document.querySelector('meta[name=csrf-token]').content;
+        form.appendChild(token);
+        form.submit();
+    }
+
     function submitTo(url) {
         var form = document.createElement('form');
         form.method = 'POST';
         form.action = url;
         form.style.display = 'none';
         document.body.appendChild(form);
-        form.submit();
+        submitSecureForm(form);
     }
 
     /* ------------------------------------------------------------------ */

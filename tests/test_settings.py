@@ -624,7 +624,9 @@ class TestActiveSessions:
 
     def test_logout_revokes_the_session(self, client, db):
         self._login_client(client, db, token="goodbye-token")
-        client.get("/logout")
+        assert client.get("/logout").status_code == 200
+        assert db.get_user_session_by_token("goodbye-token")["revoked"] == 0
+        client.post("/logout")
         assert db.get_user_session_by_token("goodbye-token")["revoked"] == 1
 
     def test_unknown_token_is_signed_out(self, client):

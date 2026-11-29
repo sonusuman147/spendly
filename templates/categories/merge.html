@@ -7,7 +7,7 @@
 {% block breadcrumb %}
 <span>Home</span>
 <span class="app-breadcrumb-sep">/</span>
-<a href="{{ url_for('categories') }}" class="app-breadcrumb-link">Categories</a>
+<a href="{{ url_for('categories.categories') }}" class="app-breadcrumb-link">Categories</a>
 <span class="app-breadcrumb-sep">/</span>
 <span class="app-breadcrumb-current">Merge</span>
 {% endblock %}
@@ -36,7 +36,8 @@
               {% endif %}
             {% endwith %}
 
-            <form method="POST" action="{{ url_for('merge_categories_view') }}">
+            <form method="POST" action="{{ url_for('categories.merge_categories_view') }}">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
                 <div class="merge-layout">
                     <div class="form-group">
                         <label for="source_id">Source category</label>
@@ -75,7 +76,7 @@
                         <i data-lucide="merge" width="16" height="16"></i>
                         Merge Categories
                     </button>
-                    <a href="{{ url_for('categories') }}" class="btn-cancel">Cancel</a>
+                    <a href="{{ url_for('categories.categories') }}" class="btn-cancel">Cancel</a>
                 </div>
             </form>
         </div>

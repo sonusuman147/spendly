@@ -7,7 +7,7 @@
 {% block breadcrumb %}
 <span>Home</span>
 <span class="app-breadcrumb-sep">/</span>
-<a href="{{ url_for('categories') }}" class="app-breadcrumb-link">Categories</a>
+<a href="{{ url_for('categories.categories') }}" class="app-breadcrumb-link">Categories</a>
 <span class="app-breadcrumb-sep">/</span>
 <span class="app-breadcrumb-current">{% if mode == "add" %}Add{% else %}Edit{% endif %}</span>
 {% endblock %}
@@ -34,7 +34,8 @@
               {% endif %}
             {% endwith %}
 
-            <form method="POST" action="{% if mode == 'add' %}{{ url_for('add_category') }}{% else %}{{ url_for('edit_category', category_id=category.id) }}{% endif %}">
+            <form method="POST" action="{% if mode == 'add' %}{{ url_for('categories.add_category') }}{% else %}{{ url_for('categories.edit_category', category_id=category.id) }}{% endif %}">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
                 <div class="form-group">
                     <label for="name">Category name</label>
                     <input type="text" id="name" name="name"
@@ -79,7 +80,7 @@
                     <button type="submit" class="btn-submit">
                         {% if mode == "add" %}Add Category{% else %}Update Category{% endif %}
                     </button>
-                    <a href="{{ url_for('categories') }}" class="btn-cancel">Cancel</a>
+                    <a href="{{ url_for('categories.categories') }}" class="btn-cancel">Cancel</a>
                 </div>
             </form>
         </div>
