@@ -1,4 +1,8 @@
 from datetime import datetime
+from io import BytesIO
+from email.utils import parseaddr
+import os
+from PIL import Image, UnidentifiedImageError
 from flask import (
     render_template,
     request,
@@ -7,8 +11,12 @@ from flask import (
     redirect,
     url_for,
     jsonify,
+    abort,
+    Response,
 )
-from database.db import create_support_ticket as db_create_support_ticket, get_user_tickets as db_get_user_tickets
+from database.db import (create_support_ticket as db_create_support_ticket,
+    get_user_tickets as db_get_user_tickets, get_user_by_id, get_help_articles,
+    get_help_faqs, get_ticket_by_id, get_ticket_messages, get_db)
 from .access import login_required
 from flask import Blueprint
 
@@ -28,6 +36,12 @@ def privacy():
 
 # Display metadata for support ticket topics (value -> label, lucide icon).
 HELP_TOPIC_META = {
+    "account": ("Account & Profile", "user-round"),
+    "income-expenses": ("Income & Expense Tracking", "wallet"),
+    "technical": ("Technical Issues", "wrench"),
+    "bug": ("Report a Bug", "bug"),
+    "feature": ("Request a Feature", "lightbulb"),
+    "feedback": ("Submit Feedback", "message-square"),
     "getting-started": ("Getting Started", "rocket"),
     "expenses": ("Expenses", "wallet"),
     "budgets": ("Budgets", "piggy-bank"),
@@ -41,6 +55,13 @@ HELP_TOPIC_META = {
 
 # Mapping of topic titles or aliases to canonical slug keys
 HELP_TOPIC_ALIASES = {
+    "account & profile": "account",
+    "income & expense tracking": "income-expenses",
+    "budget management": "budgets",
+    "reports & analytics": "reports",
+    "login & security": "security",
+    "data privacy": "privacy",
+    "technical issues": "technical",
     "getting started": "getting-started",
     "getting-started": "getting-started",
     "expenses": "expenses",
@@ -82,7 +103,7 @@ def _normalize_help_topic(raw_topic):
 # Display metadata for support ticket statuses.
 HELP_STATUS_META = {
     "open": ("Open", "clock", "help-ticket-status-open"),
-    "in_progress": ("In Progress", "clock", "help-ticket-status-open"),
+    "in_progress": ("In Progress", "clock", "help-ticket-status-progress"),
     "resolved": ("Resolved", "check-circle", "help-ticket-status-resolved"),
     "closed": ("Closed", "x-circle", "help-ticket-status-closed"),
 }
@@ -122,7 +143,9 @@ def help():
             "message_count": t.get("message_count", 1),
             "created_display": created_display,
         })
-    return render_template("help.html", tickets=tickets)
+    return render_template("help.html", tickets=tickets, account=get_user_by_id(user_id),
+                           articles=get_help_articles(), faqs=get_help_faqs(),
+                           support_email=os.getenv("SPENDLY_SUPPORT_EMAIL", ""))
 
 
 @bp.route("/help/tickets", methods=["POST"])
@@ -148,14 +171,29 @@ def help_create_ticket():
     data = request.get_json(silent=True) if request.is_json else None
     if not data:
         data = request.form
+    if not hasattr(data, "get"):
+        return jsonify({"ok": False, "error": "Invalid support request."}), 400
 
     raw_topic = (data.get("topic") or "").strip()
     topic = _normalize_help_topic(raw_topic)
     subject = (data.get("subject") or "").strip()
     message = (data.get("message") or "").strip()
+    account = get_user_by_id(session["user_id"])
+    if not account:
+        abort(401)
+    contact_name = str(data.get("full_name", account["name"])).strip()
+    contact_email = str(data.get("email", account["email"])).strip()
+    upload = request.files.get("screenshot")
+    attachment = None
 
     err_msg = None
-    if not raw_topic or not topic:
+    if not contact_name or len(contact_name) > 120:
+        err_msg = "Enter a full name of 120 characters or fewer."
+    elif (not contact_email or len(contact_email) > 254
+          or parseaddr(contact_email)[1] != contact_email
+          or contact_email.count("@") != 1 or "." not in contact_email.rsplit("@", 1)[1]):
+        err_msg = "Enter a valid email address."
+    elif not raw_topic or not topic:
         err_msg = "Please select a topic."
     elif not subject:
         err_msg = "Please enter a subject."
@@ -166,13 +204,34 @@ def help_create_ticket():
     elif len(message) > 2000:
         err_msg = "Message must be 2000 characters or fewer."
 
+    if not err_msg and upload and upload.filename:
+        image_data = upload.stream.read(2 * 1024 * 1024 + 1)
+        if len(image_data) > 2 * 1024 * 1024:
+            err_msg = "Screenshot must be 2 MB or smaller."
+        else:
+            try:
+                with Image.open(BytesIO(image_data)) as picture:
+                    picture.verify()
+                with Image.open(BytesIO(image_data)) as picture:
+                    image_format = picture.format
+                    if picture.width * picture.height > 16_000_000:
+                        err_msg = "Screenshot dimensions are too large."
+                mime = {"PNG": "image/png", "JPEG": "image/jpeg", "WEBP": "image/webp"}.get(image_format)
+                if not mime:
+                    err_msg = "Use a PNG, JPEG, or WebP screenshot."
+                else:
+                    attachment = ("screenshot." + image_format.lower(), mime, image_data)
+            except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+                err_msg = "Screenshot is not a valid image."
+
     if err_msg:
         if is_json:
             return jsonify({"ok": False, "error": err_msg}), 400
         flash(err_msg, "error")
         return redirect(url_for("public.help"))
 
-    ticket_id = db_create_support_ticket(session["user_id"], subject, topic, message)
+    ticket_id = db_create_support_ticket(session["user_id"], subject, topic, message,
+        contact_name=contact_name, contact_email=contact_email, attachment=attachment)
     if not ticket_id:
         if is_json:
             return jsonify({"ok": False, "error": "Could not create support ticket. Please try again."}), 500
@@ -180,6 +239,39 @@ def help_create_ticket():
         return redirect(url_for("public.help"))
 
     if is_json:
-        return jsonify({"ok": True, "ticket_id": ticket_id})
-    flash("Support request submitted successfully.", "success")
+        ticket = get_ticket_by_id(ticket_id, session["user_id"])
+        return jsonify({"ok": True, "ticket_id": ticket_id, "ticket_no": ticket["ticket_no"]})
+    ticket = get_ticket_by_id(ticket_id, session["user_id"])
+    flash(f"Support request submitted successfully. Ticket {ticket['ticket_no']} was created.", "success")
     return redirect(url_for("public.help"))
+
+
+@bp.route("/help/tickets/<int:ticket_id>")
+def help_ticket_details(ticket_id):
+    if not session.get("user_id"):
+        abort(401)
+    ticket = get_ticket_by_id(ticket_id, session["user_id"])
+    if not ticket:
+        abort(404)
+    return jsonify({"ticket": ticket, "messages": get_ticket_messages(ticket_id, session["user_id"]),
+                    "has_attachment": bool(get_ticket_attachment(ticket_id, session["user_id"]))})
+
+
+def get_ticket_attachment(ticket_id, user_id):
+    connection = get_db()
+    row = connection.execute("SELECT attachment_type, attachment_data FROM support_tickets "
+        "WHERE id = ? AND user_id = ?", (ticket_id, user_id)).fetchone()
+    connection.close()
+    return row if row and row["attachment_data"] else None
+
+
+@bp.route("/help/tickets/<int:ticket_id>/screenshot")
+def help_ticket_screenshot(ticket_id):
+    if not session.get("user_id"):
+        abort(401)
+    attachment = get_ticket_attachment(ticket_id, session["user_id"])
+    if not attachment:
+        abort(404)
+    return Response(attachment["attachment_data"], mimetype=attachment["attachment_type"],
+                    headers={"Content-Disposition": "inline", "Cache-Control": "private, no-store",
+                             "X-Content-Type-Options": "nosniff"})
