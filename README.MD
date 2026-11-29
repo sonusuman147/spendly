@@ -15,6 +15,12 @@ Spendly is a modern, lightweight personal finance and expense tracking web appli
 - **Active Session Tracking**: Server-side `user_sessions` tracking recording device user-agents, IP addresses, and timestamps with remote single-device session revocation and automated invalidation via `@app.before_request`.
 - **User Profile Management**: Update personal profile details (name, email, phone, bio) and change passwords with current-password verification.
 
+### Cash flow and forecasts
+- Record and edit income under **Cash flow** and see income, expenses, and net cash flow for the selected dashboard date range.
+- Schedule weekly or monthly income and expenses. Post due transactions from Cash flow or schedule the CLI command in [the deployment guide](docs/deployment.md).
+- Scan a JPEG, PNG, or WebP receipt from **Add Expense**. An optional local Tesseract 5 installation with English language data supplies editable amount and date suggestions.
+- See estimated spending for the current month once the ledger has at least six completed months of history.
+
 ### 📊 Dashboard (Profile)
 - **Financial KPI Cards**: Instant visibility into Total Spent, Transaction Count, and Top Category.
 - **Time Range Filtering**: Switch seamlessly between All Time, This Month (`1m`), Last 3 Months (`3m`), Last 6 Months (`6m`), or a custom date range.
@@ -95,7 +101,7 @@ Spendly is a modern, lightweight personal finance and expense tracking web appli
 
 | Layer | Technology | Details |
 |---|---|---|
-| **Backend Framework** | [Flask](https://flask.palletsprojects.com/) | Version `3.1.3` — clean single-file routing in `app.py` |
+| **Backend Framework** | [Flask](https://flask.palletsprojects.com/) | Version `3.1.3` — clean app factory and feature Blueprints in `spendly_web/` |
 | **Database** | SQLite | Raw `sqlite3` with foreign keys enabled (`PRAGMA foreign_keys = ON`) |
 | **Template Engine** | Jinja2 | Modular templating extending `base.html` |
 | **Frontend** | Vanilla HTML5 / CSS3 / JavaScript | Modern CSS variables, responsive flex/grid layouts, no npm or frontend frameworks |
@@ -104,7 +110,7 @@ Spendly is a modern, lightweight personal finance and expense tracking web appli
 | **Typography** | Google Fonts | DM Serif Display + DM Sans |
 | **Authentication & Crypto** | `werkzeug.security` & [Authlib](https://authlib.org/) | Secure password hashing, OAuth 2.0 OpenID Connect |
 | **Configuration** | `python-dotenv` | Loads environment variables from `.env` |
-| **Testing Suite** | [pytest](https://pytest.org/) & `pytest-flask` | 7 test suites, **294 passing tests** |
+| **Testing Suite** | [pytest](https://pytest.org/) & `pytest-flask` | automated integration and database tests |
 | **Production WSGI** | [Gunicorn](https://gunicorn.org/) | Version `23.0.0` |
 
 ---
@@ -113,7 +119,8 @@ Spendly is a modern, lightweight personal finance and expense tracking web appli
 
 ```
 spendly/
-├── app.py                     # All routes, middleware, session checks, and context processors
+├── app.py                     # Flask app factory and startup
+├── spendly_web/               # Feature Blueprints and shared security
 ├── requirements.txt           # Python dependencies (Flask, authlib, pytest, etc.)
 ├── README.MD                  # Project documentation & overview
 ├── PROJECT_DOCUMENTATION.md   # Comprehensive code-level architectural reference
@@ -219,6 +226,7 @@ spendly/
 4. **Configure environment variables**:
    Create a `.env` file in the project root:
    ```env
+   # Optional locally. Generate a persistent development key to keep sessions across restarts.
    SECRET_KEY=your-secure-secret-key
    # Optional: Google OAuth Credentials (for "Continue with Google")
    GOOGLE_CLIENT_ID=your-google-client-id.apps.googleusercontent.com
@@ -240,12 +248,16 @@ The database (`expense_tracker.db`) is automatically initialized and seeded on f
 
 ---
 
+## Deployment
+
+See [the deployment guide](docs/deployment.md) for database upgrades, Gunicorn, recurring jobs, and the PostgreSQL evaluation.
+
 ## 🧪 Testing
 
 The test suite runs against an isolated, temporary SQLite database and verifies all backend functionality, database functions, security constraints, and UI route responses.
 
 ```bash
-# Run all tests (294 tests across 7 suites)
+# Run all tests
 pytest
 
 # Run tests with verbose output
@@ -277,12 +289,12 @@ pytest -k "test_sessions"
 | `/login/google/callback` | GET | Google OAuth callback handler |
 | `/forgot-password` | GET, POST | Step 1: Submit email to locate account |
 | `/forgot-password/reset` | GET, POST | Step 2: Answer security question and set new password |
-| `/logout` | GET | Terminate user session and redirect to landing |
+| `/logout` | GET, POST | Show sign-out confirmation or end the session |
 
 ### Dashboard & Profile
 | Route | Method | Description |
 |---|---|---|
-| `/profile` | GET | Main dashboard with financial summary, category bars, and recent txns |
+| `/dashboard` | GET | Main dashboard with financial summary, category bars, and recent txns |
 | `/profile/edit` | GET, POST | Edit name, email, phone, bio, and change password |
 | `/profile/update` | POST | Update user profile fields |
 | `/profile/change-password` | POST | Change password with current password verification |

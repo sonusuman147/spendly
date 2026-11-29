@@ -12,12 +12,14 @@ and full CRUD for expenses with category breakdowns.
 
 ```
 spendly/
-├── app.py                     # All routes — single file, no blueprints
+├── app.py                     # Flask application factory and startup
+├── spendly_web/               # Feature Blueprints, security, and receipt scanning
 ├── requirements.txt           # Flask, werkzeug, pytest, authlib, python-dotenv
 ├── .env                       # GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET (not committed)
 ├── database/
 │   ├── __init__.py
-│   └── db.py                  # All DB logic: schema, queries, helpers, seed data
+│   ├── db.py                  # Core schema, queries, helpers, seed data
+│   └── finance.py             # Income and recurring transactions
 ├── templates/
 │   ├── base.html              # Shared layout — all templates extend this
 │   ├── landing.html           # Public landing page
@@ -49,8 +51,8 @@ spendly/
 ```
 
 **Where things belong:**
-- New routes → `app.py` only, no blueprints
-- DB logic → `database/db.py` only, never inline in routes
+- New routes → the relevant Flask Blueprint in `spendly_web/`
+- DB logic → `database/`
 - New pages → new `.html` file extending `base.html`
 - Page-specific styles → new `.css` file in `static/css/`, not inline `<style>` tags
 - Tests → new `.py` file in `tests/` following existing patterns
@@ -73,7 +75,7 @@ spendly/
 - **Flask only** — no FastAPI, no Django, no other web frameworks
 - **SQLite only** — no PostgreSQL, no SQLAlchemy ORM, no external DB
 - **Vanilla JS only** — no React, no jQuery, no npm packages
-- **No new pip packages** — work within `requirements.txt` as-is unless explicitly told otherwise
+- **Dependencies** — install from `requirements.txt`. Receipt scanning also uses Tesseract with English language data.
 - **Python 3.10+ assumed** — f-strings and `match` statements are fine
 
 ---
@@ -88,7 +90,7 @@ spendly/
 | `/login` | GET, POST | Sign in with email/password |
 | `/login/google` | GET | Redirect to Google OAuth consent |
 | `/login/google/callback` | GET | OAuth callback — create or link account |
-| `/logout` | GET | Clear session, redirect to landing |
+| `/logout` | GET, POST | Show confirmation or clear the session |
 
 ### Password Reset
 | Route | Method | Description |

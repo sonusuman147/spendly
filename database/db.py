@@ -1,8 +1,10 @@
+import os
 import sqlite3
+from contextlib import closing
 from datetime import date, timedelta
 from werkzeug.security import generate_password_hash
 
-DATABASE_PATH = "expense_tracker.db"
+DATABASE_PATH = None
 
 CATEGORIES = [
     "Food",
@@ -158,19 +160,20 @@ def get_db():
     Sets row_factory to sqlite3.Row for dictionary-like column access
     and enables foreign key enforcement on every connection.
     """
-    conn = sqlite3.connect(DATABASE_PATH, timeout=10)
+    conn = sqlite3.connect(DATABASE_PATH or os.getenv("SPENDLY_DATABASE", "expense_tracker.db"), timeout=10)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
 
 
 def init_db():
-    """Create both tables using CREATE TABLE IF NOT EXISTS.
+    """Create or update the SQLite schema in place.
 
     Safe to call multiple times — will not fail on repeated runs.
     """
     conn = get_db()
     cursor = conn.cursor()
+    cursor.execute("BEGIN IMMEDIATE")
 
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS users (
@@ -342,39 +345,24 @@ def init_db():
         )
     """)
 
-    # Add google_id column if not already present — safe on repeated runs
-    try:
-        cursor.execute("ALTER TABLE users ADD COLUMN google_id TEXT")
-    except sqlite3.OperationalError:
-        pass  # Column already exists
+    columns = {
+        "users": {
+            "google_id": "TEXT",
+            "security_question": "TEXT",
+            "security_answer_hash": "TEXT",
+            "phone": "TEXT DEFAULT ''",
+            "bio": "TEXT DEFAULT ''",
+        },
+        "expenses": {"payment_method": "TEXT NOT NULL DEFAULT 'cash'"},
+    }
+    for table, additions in columns.items():
+        existing = {row["name"] for row in cursor.execute(f"PRAGMA table_info({table})")}
+        for column, definition in additions.items():
+            if column not in existing:
+                cursor.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
-    # Add security_question and security_answer_hash columns — safe on repeated runs
-    try:
-        cursor.execute("ALTER TABLE users ADD COLUMN security_question TEXT")
-    except sqlite3.OperationalError:
-        pass  # Column already exists
-
-    try:
-        cursor.execute("ALTER TABLE users ADD COLUMN security_answer_hash TEXT")
-    except sqlite3.OperationalError:
-        pass  # Column already exists
-
-    # Add phone and bio columns for the Settings profile fields — safe on repeated runs
-    try:
-        cursor.execute("ALTER TABLE users ADD COLUMN phone TEXT DEFAULT ''")
-    except sqlite3.OperationalError:
-        pass  # Column already exists
-
-    try:
-        cursor.execute("ALTER TABLE users ADD COLUMN bio TEXT DEFAULT ''")
-    except sqlite3.OperationalError:
-        pass  # Column already exists
-
-    # Add payment_method column to expenses if not already present — safe on repeated runs
-    try:
-        cursor.execute("ALTER TABLE expenses ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'cash'")
-    except sqlite3.OperationalError:
-        pass  # Column already exists
+    from .finance import initialize_finance
+    initialize_finance(cursor)
 
     conn.commit()
     conn.close()
@@ -441,16 +429,6 @@ def seed_db():
         ],
     )
 
-    # Seed the demo user's default category rows.
-    cursor.executemany(
-        "INSERT INTO categories (user_id, name, description, icon, color) "
-        "VALUES (?, ?, ?, ?, ?)",
-        [
-            (user_id, name, desc, icon, color)
-            for name, desc, icon, color in DEFAULT_CATEGORIES
-        ],
-    )
-
     conn.commit()
     conn.close()
 
@@ -466,17 +444,17 @@ def create_user(name, email, password_hash=None, google_id=None, security_questi
     """
     if password_hash is None:
         password_hash = ""
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute(
-        "INSERT INTO users (name, email, password_hash, google_id, security_question, security_answer_hash) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
-        (name, email, password_hash, google_id, security_question, security_answer_hash),
-    )
-    user_id = cursor.lastrowid
-    conn.commit()
-    conn.close()
-    return user_id
+    with closing(get_db()) as conn, conn:
+        user_id = conn.execute(
+            "INSERT INTO users (name, email, password_hash, google_id, security_question, security_answer_hash) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (name, email, password_hash, google_id, security_question, security_answer_hash),
+        ).lastrowid
+        conn.executemany(
+            "INSERT INTO categories (user_id, name, description, icon, color) VALUES (?, ?, ?, ?, ?)",
+            ((user_id, *category) for category in DEFAULT_CATEGORIES),
+        )
+        return user_id
 
 
 def get_user_by_email(email):
@@ -601,7 +579,7 @@ def update_user_profile(user_id, name, email, phone=None, bio=None):
         conn.close()
 
 
-def update_password(user_id, new_password_hash):
+def update_password(user_id, new_password_hash, *, revoke_sessions=False):
     """Update a user's password hash.
 
     Uses parameterized queries — safe from SQL injection.
@@ -613,6 +591,8 @@ def update_password(user_id, new_password_hash):
         (new_password_hash, user_id),
     )
     affected = cursor.rowcount
+    if affected and revoke_sessions:
+        cursor.execute("UPDATE user_sessions SET revoked = 1 WHERE user_id = ?", (user_id,))
     conn.commit()
     conn.close()
     return affected > 0
@@ -875,19 +855,15 @@ def get_transactions(user_id, search="", category="", date_from=None, date_to=No
     conn = get_db()
     cursor = conn.cursor()
 
-    # Total matching count (unaffected by pagination).
-    cursor.execute(f"SELECT COUNT(*) AS total FROM expenses {where}", tuple(full_params))
-    total = cursor.fetchone()["total"]
-
-    # Summary statistics over the filtered set.
+    # Count and aggregate in a single scan of the filtered rows.
     cursor.execute(
-        "SELECT COALESCE(SUM(amount), 0.0) AS total_amount, "
-        "COALESCE(MAX(amount), 0.0) AS highest, "
-        "COALESCE(AVG(amount), 0.0) AS average "
+        "SELECT COUNT(*) AS total, COALESCE(SUM(amount), 0.0) AS total_amount, "
+        "COALESCE(MAX(amount), 0.0) AS highest, COALESCE(AVG(amount), 0.0) AS average "
         f"FROM expenses {where}",
         tuple(full_params),
     )
     agg = cursor.fetchone()
+    total = agg["total"]
 
     # Determine the "last" transaction (most recent by date) in the filtered set.
     cursor.execute(
@@ -1920,6 +1896,11 @@ def update_category(category_id, user_id, name, description, icon, color):
                 (name, user_id, old_name),
             )
 
+            cursor.execute(
+                "UPDATE recurring_transactions SET category = ? WHERE user_id = ? AND category = ?",
+                (name, user_id, old_name),
+            )
+
         conn.commit()
         return affected > 0
     finally:
@@ -1955,6 +1936,11 @@ def delete_category(category_id, user_id, reassign=True):
         cursor.execute(
             "UPDATE activities SET category = 'Other' "
             "WHERE user_id = ? AND category = ?",
+            (user_id, name),
+        )
+
+        cursor.execute(
+            "UPDATE recurring_transactions SET category = 'Other' WHERE user_id = ? AND category = ?",
             (user_id, name),
         )
 
@@ -2212,6 +2198,11 @@ def merge_categories(user_id, source_id, target_id):
         "UPDATE activities SET category = ? WHERE user_id = ? AND category = ?",
         (target_name, user_id, source_name),
     )
+    cursor.execute(
+        "UPDATE recurring_transactions SET category = ? WHERE user_id = ? AND category = ?",
+        (target_name, user_id, source_name),
+    )
+
     cursor.execute(
         "DELETE FROM categories WHERE id = ? AND user_id = ?",
         (source_id, user_id),
@@ -3057,7 +3048,7 @@ def clear_user_data(user_id):
     cursor = conn.cursor()
 
     counts = {}
-    for table in ("expenses", "activities", "budgets", "goals", "categories",
+    for table in ("income", "recurring_transactions", "expenses", "activities", "budgets", "goals", "categories",
                   "ticket_messages", "support_tickets"):
         cursor.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
         counts[table] = cursor.rowcount

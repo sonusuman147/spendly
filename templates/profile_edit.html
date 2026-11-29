@@ -7,7 +7,7 @@
 {% block breadcrumb %}
 <span>Home</span>
 <span class="app-breadcrumb-sep">/</span>
-<a href="{{ url_for('dashboard') }}" class="app-breadcrumb-link">Dashboard</a>
+<a href="{{ url_for('overview.dashboard') }}" class="app-breadcrumb-link">Dashboard</a>
 <span class="app-breadcrumb-sep">/</span>
 <span class="app-breadcrumb-current">Edit Profile</span>
 {% endblock %}
@@ -31,7 +31,7 @@
 
         <!-- Page Header -->
         <div class="edit-page-header">
-            <a href="{{ url_for('dashboard') }}" class="edit-back-link">
+            <a href="{{ url_for('overview.dashboard') }}" class="edit-back-link">
                 <i data-lucide="arrow-left" class="edit-icon-sm"></i>
                 Back to Profile
             </a>
@@ -39,7 +39,8 @@
             <p class="edit-page-subtitle">Manage your account information and security.</p>
         </div>
 
-        <form method="POST" action="{{ url_for('profile_edit') }}" class="edit-form">
+        <form method="POST" action="{{ url_for('accounts.profile_edit') }}" class="edit-form">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
 
             <!-- Card 1 — Profile Information -->
             <div class="edit-card">
@@ -164,7 +165,7 @@
 
             <!-- Footer Bar -->
             <div class="edit-footer-bar">
-                <a href="{{ url_for('dashboard') }}" class="edit-btn-cancel">
+                <a href="{{ url_for('overview.dashboard') }}" class="edit-btn-cancel">
                     <i data-lucide="x" class="edit-icon-sm"></i>
                     Cancel
                 </a>
@@ -183,7 +184,7 @@
 
 {% block scripts %}
 <script>
-lucide.createIcons();
+window.lucide?.createIcons();
 
 // Password visibility toggle — find the input sibling within same row
 document.querySelectorAll('.edit-pwd-toggle').forEach(function(btn) {
@@ -197,7 +198,7 @@ document.querySelectorAll('.edit-pwd-toggle').forEach(function(btn) {
         input.setAttribute('type', isPassword ? 'text' : 'password');
         icon.setAttribute('data-lucide', isPassword ? 'eye-off' : 'eye');
         this.setAttribute('aria-label', isPassword ? 'Hide password' : 'Show password');
-        lucide.createIcons();
+        window.lucide?.createIcons();
     });
 });
 

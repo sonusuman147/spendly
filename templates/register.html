@@ -21,7 +21,8 @@
               {% endif %}
             {% endwith %}
 
-            <form method="POST" action="{{ url_for('register') }}">
+            <form method="POST" action="{{ url_for('accounts.register') }}">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
                 <div class="form-group">
                     <label for="name">Full name</label>
                     <input type="text" id="name" name="name"
@@ -68,7 +69,7 @@
 
         <p class="auth-switch">
             Already have an account?
-            <a href="{{ url_for('login') }}">Sign in</a>
+            <a href="{{ url_for('accounts.login') }}">Sign in</a>
         </p>
 
     </div>

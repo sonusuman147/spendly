@@ -649,7 +649,7 @@
                 </div>
                 <div class="settings-card-body">
                     <div class="settings-quick-grid">
-                        <a href="{{ url_for('add_expense') }}" class="settings-quick-card">
+                        <a href="{{ url_for('ledger.add_expense') }}" class="settings-quick-card">
                             <div class="settings-quick-icon" style="--qa-accent: var(--accent)">
                                 <i data-lucide="receipt"></i>
                             </div>
@@ -658,7 +658,7 @@
                                 <p class="settings-quick-desc">Log a new transaction.</p>
                             </div>
                         </a>
-                        <a href="{{ url_for('transactions') }}" class="settings-quick-card">
+                        <a href="{{ url_for('ledger.transactions') }}" class="settings-quick-card">
                             <div class="settings-quick-icon" style="--qa-accent: var(--accent-2)">
                                 <i data-lucide="arrow-left-right"></i>
                             </div>
@@ -667,7 +667,7 @@
                                 <p class="settings-quick-desc">Browse your full ledger.</p>
                             </div>
                         </a>
-                        <a href="{{ url_for('budgets') }}" class="settings-quick-card">
+                        <a href="{{ url_for('budgets.budgets') }}" class="settings-quick-card">
                             <div class="settings-quick-icon" style="--qa-accent: var(--success)">
                                 <i data-lucide="piggy-bank"></i>
                             </div>
@@ -676,7 +676,7 @@
                                 <p class="settings-quick-desc">Plan your spending limits.</p>
                             </div>
                         </a>
-                        <a href="{{ url_for('goals') }}" class="settings-quick-card">
+                        <a href="{{ url_for('goals.goals') }}" class="settings-quick-card">
                             <div class="settings-quick-icon" style="--qa-accent: var(--bar-shopping)">
                                 <i data-lucide="target"></i>
                             </div>
@@ -685,7 +685,7 @@
                                 <p class="settings-quick-desc">Monitor your savings targets.</p>
                             </div>
                         </a>
-                        <a href="{{ url_for('reports') }}" class="settings-quick-card">
+                        <a href="{{ url_for('overview.reports') }}" class="settings-quick-card">
                             <div class="settings-quick-icon" style="--qa-accent: var(--bar-bills)">
                                 <i data-lucide="bar-chart-3"></i>
                             </div>
@@ -694,7 +694,7 @@
                                 <p class="settings-quick-desc">Analyse your spending trends.</p>
                             </div>
                         </a>
-                        <a href="{{ url_for('categories') }}" class="settings-quick-card">
+                        <a href="{{ url_for('categories.categories') }}" class="settings-quick-card">
                             <div class="settings-quick-icon" style="--qa-accent: var(--bar-entertainment)">
                                 <i data-lucide="tags"></i>
                             </div>
@@ -881,5 +881,5 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/settings.js') }}"></script>
-<script>lucide.createIcons();</script>
+<script>window.lucide?.createIcons();</script>
 {% endblock %}

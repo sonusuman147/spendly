@@ -7,7 +7,7 @@
 {% block breadcrumb %}
 <span>Home</span>
 <span class="app-breadcrumb-sep">/</span>
-<a href="{{ url_for('list_expenses') }}" class="app-breadcrumb-link">Expenses</a>
+<a href="{{ url_for('ledger.list_expenses') }}" class="app-breadcrumb-link">Expenses</a>
 <span class="app-breadcrumb-sep">/</span>
 <span class="app-breadcrumb-current">Delete</span>
 {% endblock %}
@@ -55,13 +55,14 @@
             </div>
 
             <div class="delete-actions">
-                <form method="POST" action="{{ url_for('delete_expense_view', id=expense.id) }}">
+                <form method="POST" action="{{ url_for('ledger.delete_expense_view', id=expense.id) }}">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
                     <button type="submit" class="btn-danger">
                         <i data-lucide="trash-2" width="16" height="16"></i>
                         Yes, delete
                     </button>
                 </form>
-                <a href="{{ url_for('list_expenses') }}" class="btn-cancel">Cancel</a>
+                <a href="{{ url_for('ledger.list_expenses') }}" class="btn-cancel">Cancel</a>
             </div>
 
         </div>

@@ -159,7 +159,7 @@
             </div>
             <p class="insights-subtitle">Personalized spending patterns and smart recommendations powered by AI</p>
         </div>
-        <form id="insightsFilterForm" method="GET" action="{{ url_for('insights') }}" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+        <form id="insightsFilterForm" method="GET" action="{{ url_for('overview.insights') }}" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
             <input type="hidden" name="trend_period" id="hiddenTrendPeriod" value="{{ report.filter_info.trend_period }}">
             
             <label style="display: flex; align-items: center; gap: 0.25rem;">
@@ -171,7 +171,7 @@
                 <input type="date" name="date_to" value="{{ report.filter_info.date_to or '' }}" class="date-selector-btn" onchange="this.form.submit()">
             </label>
             {% if report.filter_info.date_from or report.filter_info.date_to %}
-            <a href="{{ url_for('insights') }}" style="font-size: 0.85rem; color: var(--text-muted); text-decoration: none; padding: 0.35rem;">Clear</a>
+            <a href="{{ url_for('overview.insights') }}" style="font-size: 0.85rem; color: var(--text-muted); text-decoration: none; padding: 0.35rem;">Clear</a>
             {% endif %}
         </form>
     </div>
@@ -281,7 +281,7 @@
                     {% endif %}
                 </div>
             </div>
-            <a href="{{ url_for('reports') }}" class="detail-footer-link">View full report <i data-lucide="arrow-right" width="14" height="14"></i></a>
+            <a href="{{ url_for('overview.reports') }}" class="detail-footer-link">View full report <i data-lucide="arrow-right" width="14" height="14"></i></a>
         </div>
 
         <!-- Spending Trend -->
@@ -297,7 +297,7 @@
             <div class="trend-chart-container">
                 <canvas id="trendLineChart"></canvas>
             </div>
-            <a href="{{ url_for('transactions') }}" class="detail-footer-link">View transactions <i data-lucide="arrow-right" width="14" height="14"></i></a>
+            <a href="{{ url_for('ledger.transactions') }}" class="detail-footer-link">View transactions <i data-lucide="arrow-right" width="14" height="14"></i></a>
         </div>
 
         <!-- AI Insights for You (Dynamic) -->
@@ -385,7 +385,7 @@
 {% block scripts %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
-    lucide.createIcons();
+    window.lucide?.createIcons();
     
     // Initialize charts when DOM is loaded, but only if we have data
     {% if report.has_data %}

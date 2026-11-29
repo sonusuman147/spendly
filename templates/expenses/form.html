@@ -7,7 +7,7 @@
 {% block breadcrumb %}
 <span>Home</span>
 <span class="app-breadcrumb-sep">/</span>
-<a href="{{ url_for('list_expenses') }}" class="app-breadcrumb-link">Expenses</a>
+<a href="{{ url_for('ledger.list_expenses') }}" class="app-breadcrumb-link">Expenses</a>
 <span class="app-breadcrumb-sep">/</span>
 <span class="app-breadcrumb-current">{% if mode == "add" %}Add{% else %}Edit{% endif %}</span>
 {% endblock %}
@@ -34,7 +34,18 @@
               {% endif %}
             {% endwith %}
 
-            <form method="POST" action="{% if mode == 'add' %}{{ url_for('add_expense') }}{% else %}{{ url_for('edit_expense', id=expense.id) }}{% endif %}">
+            {% if mode == "add" %}
+            <details class="form-group" data-receipt="{{ url_for('receipts.scan_receipt') }}">
+                <summary>Scan a receipt</summary>
+                <label for="receipt-image">Receipt image</label>
+                <input id="receipt-image" type="file" accept="image/jpeg,image/png,image/webp">
+                <button type="button">Read receipt</button>
+                <p role="status"></p>
+            </details>
+            {% endif %}
+
+            <form method="POST" action="{% if mode == 'add' %}{{ url_for('ledger.add_expense') }}{% else %}{{ url_for('ledger.edit_expense', id=expense.id) }}{% endif %}">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
                 <div class="form-group">
                     <label for="amount">Amount (₹)</label>
                     <input type="number" id="amount" name="amount"
@@ -80,10 +91,14 @@
                     <button type="submit" class="btn-submit">
                         {% if mode == "add" %}Add Expense{% else %}Update Expense{% endif %}
                     </button>
-                    <a href="{{ url_for('list_expenses') }}" class="btn-cancel">Cancel</a>
+                    <a href="{{ url_for('ledger.list_expenses') }}" class="btn-cancel">Cancel</a>
                 </div>
             </form>
         </div>
 </section>
 
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/receipt.js') }}" defer></script>
 {% endblock %}

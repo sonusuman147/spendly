@@ -12,11 +12,12 @@
 
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/profile.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
 {% endblock %}
 
 {% block content %}
 
-<section class="profile-section">
+<section class="profile-section finance-overview">
 
     <div class="profile-container">
 
@@ -32,15 +33,15 @@
         <div class="welcome-banner">
             <div class="welcome-banner-inner">
                 <div class="welcome-copy">
-                    <h2 class="welcome-title">Welcome back, {{ user.name }} 👋</h2>
-                    <p class="welcome-subtitle">Here's what your spending looks like. Track every rupee, own your finances.</p>
+                    <h1 class="welcome-title">Financial overview</h1>
+                    <p class="welcome-subtitle">{{ user.name }} · Personal finances</p>
                 </div>
                 <div class="welcome-actions">
-                    <a href="{{ url_for('add_expense') }}" class="btn-add">
+                    <a href="{{ url_for('ledger.add_expense') }}" class="btn-add">
                         <i data-lucide="plus" width="18" height="18"></i>
                         Add Expense
                     </a>
-                    <a href="{{ url_for('list_expenses') }}" class="btn-ghost-light">View Expenses</a>
+                    <a href="{{ url_for('finance.cash_flow') }}" class="btn-ghost-light">Manage cash flow</a>
                 </div>
             </div>
         </div>
@@ -48,17 +49,17 @@
         <!-- ============ Filter Bar ============ -->
         <div class="filter-bar">
             <div class="filter-quick-buttons">
-                <a href="{{ url_for('dashboard', period='all') }}"
+                <a href="{{ url_for('overview.dashboard', period='all') }}"
                    class="filter-btn {% if selected_period == 'all' %}filter-btn-active{% endif %}">All Time</a>
-                <a href="{{ url_for('dashboard', period='1m') }}"
+                <a href="{{ url_for('overview.dashboard', period='1m') }}"
                    class="filter-btn {% if selected_period == '1m' %}filter-btn-active{% endif %}">This Month</a>
-                <a href="{{ url_for('dashboard', period='3m') }}"
+                <a href="{{ url_for('overview.dashboard', period='3m') }}"
                    class="filter-btn {% if selected_period == '3m' %}filter-btn-active{% endif %}">Last 3 Months</a>
-                <a href="{{ url_for('dashboard', period='6m') }}"
+                <a href="{{ url_for('overview.dashboard', period='6m') }}"
                    class="filter-btn {% if selected_period == '6m' %}filter-btn-active{% endif %}">Last 6 Months</a>
             </div>
             <div class="filter-separator"></div>
-            <form class="filter-date-form" method="GET" action="{{ url_for('dashboard') }}">
+            <form class="filter-date-form" method="GET" action="{{ url_for('overview.dashboard') }}">
                 <div class="filter-date-inputs">
                     <label class="filter-date-label">
                         <span class="filter-date-text">Start</span>
@@ -81,36 +82,56 @@
         <!-- ============ Stat Cards ============ -->
         <div class="profile-stats">
             <div class="stat-card">
-                <div class="stat-card-top">
-                    <div class="stat-icon-wrap">
-                        <i data-lucide="wallet" class="stat-icon"></i>
-                    </div>
-                    <span class="stat-change negative">Total</span>
-                </div>
-                <div class="stat-label">Total Spent</div>
-                <div class="stat-value">₹{{ "%.2f"|format(summary.total_expenses) }}</div>
+                <div class="stat-label">Total income</div>
+                <div class="stat-value">₹{{ "{:,.2f}".format(income) }}</div>
             </div>
             <div class="stat-card">
-                <div class="stat-card-top">
-                    <div class="stat-icon-wrap">
-                        <i data-lucide="receipt" class="stat-icon"></i>
-                    </div>
-                    <span class="stat-change neutral">Count</span>
-                </div>
-                <div class="stat-label">Transactions</div>
-                <div class="stat-value">{{ summary.expense_count }}</div>
+                <div class="stat-label">Total spent</div>
+                <div class="stat-value">₹{{ "{:,.2f}".format(summary.total_expenses) }}</div>
+                <p class="stat-note">{{ summary.expense_count }} transactions</p>
             </div>
             <div class="stat-card">
-                <div class="stat-card-top">
-                    <div class="stat-icon-wrap">
-                        <i data-lucide="trending-up" class="stat-icon"></i>
-                    </div>
-                    <span class="stat-change positive">Top</span>
-                </div>
-                <div class="stat-label">Top Category</div>
+                <div class="stat-label">Net cash flow</div>
+                <div class="stat-value">₹{{ "{:,.2f}".format(income - summary.total_expenses) }}</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Top category</div>
                 <div class="stat-value stat-value-sm">{{ summary.top_category }}</div>
             </div>
         </div>
+
+        <section class="dashboard-card forecast-card" aria-labelledby="forecast-title">
+            <div class="dashboard-card-header">
+                <div>
+                    <h2 class="dashboard-card-title" id="forecast-title">Spending forecast</h2>
+                    <p>{{ forecast.month }}</p>
+                </div>
+                {% if forecast.estimate is not none %}
+                <strong>₹{{ "{:,.2f}".format(forecast.estimate) }}</strong>
+                {% endif %}
+            </div>
+            <div class="dashboard-card-body">
+                {% if forecast.estimate is not none %}
+                <p>{{ forecast.model }} · Average backtest error ₹{{ "{:,.2f}".format(forecast.backtest_error) }}</p>
+                {% else %}
+                <p>Forecasts become available after at least six completed months of spending history.</p>
+                {% endif %}
+                {% if forecast.history %}
+                {% set peak = forecast.history | map(attribute='amount') | max %}
+                <div class="forecast-chart" aria-label="Spending in completed months">
+                    {% for point in forecast.history %}
+                    <details>
+                        <summary aria-label="{{ point.month }}, ₹{{ '%.2f'|format(point.amount) }}">
+                            <span class="forecast-bar" style="--bar-size: {{ ((point.amount / peak) * 100)|round|int if peak else 0 }}%"></span>
+                            <span>{{ point.month[5:] }}</span>
+                        </summary>
+                        <span class="forecast-tooltip">{{ point.month }} · ₹{{ "{:,.2f}".format(point.amount) }}</span>
+                    </details>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+        </section>
 
         <!-- ============ Two-Column Dashboard ============ -->
         <div class="profile-dashboard">
@@ -122,7 +143,7 @@
                         <i data-lucide="receipt" class="dashboard-card-icon"></i>
                         <h2 class="dashboard-card-title">Recent Transactions</h2>
                     </div>
-                    <a href="{{ url_for('list_expenses') }}" class="card-view-all">
+                    <a href="{{ url_for('ledger.list_expenses') }}" class="card-view-all">
                         View all
                         <i data-lucide="arrow-right" width="14" height="14"></i>
                     </a>
@@ -167,38 +188,18 @@
                 </div>
                 <div class="dashboard-card-body">
                     {% if summary.category_breakdown %}
-                    {% set ns = namespace(stops=[], acc=0) %}
-                    {% for cat in summary.category_breakdown %}
-                        {% set pct = (cat.total / summary.total_expenses * 100)|round|int if summary.total_expenses > 0 else 0 %}
-                        {% set _ = ns.stops.append("var(--bar-" ~ cat.category.lower() ~ ") " ~ ns.acc ~ "% " ~ (ns.acc + pct) ~ "%") %}
-                        {% set ns.acc = ns.acc + pct %}
-                    {% endfor %}
-                    <div class="category-chart-wrap">
-                        <!-- Pure CSS donut chart using conic-gradient -->
-                        <div class="donut-chart"
-                             role="img"
-                             aria-label="Spending by category"
-                             style="background: conic-gradient({{ ns.stops | join(', ') }});">
-                            <div class="donut-hole">
-                                <span class="donut-total">₹{{ "%.2f"|format(summary.total_expenses) }}</span>
-                                <span class="donut-total-label">Total</span>
-                            </div>
-                        </div>
-
-                        <!-- Legend -->
-                        <ul class="category-legend">
-                            {% for cat in summary.category_breakdown %}
-                            <li class="category-legend-item">
-                                <span class="legend-dot" style="background: var(--bar-{{ cat.category.lower() }})"></span>
-                                <span class="legend-label">{{ cat.category }}</span>
-                                <span class="legend-amount">₹{{ "%.2f"|format(cat.total) }}</span>
-                                <span class="legend-pct">
-                                    {{ (cat.total / summary.total_expenses * 100)|round|int if summary.total_expenses > 0 else 0 }}%
-                                </span>
-                            </li>
-                            {% endfor %}
-                        </ul>
-                    </div>
+                    <ul class="category-bars">
+                        {% for cat in summary.category_breakdown %}
+                        {% set share = (cat.total / summary.total_expenses * 100)|round|int if summary.total_expenses > 0 else 0 %}
+                        <li>
+                            <a href="{{ url_for('ledger.transactions', category=cat.category, date_from=filter_start_date, date_to=filter_end_date) }}">
+                                <span>{{ cat.category }}</span>
+                                <span>₹{{ "{:,.2f}".format(cat.total) }}</span>
+                                <meter min="0" max="100" value="{{ share }}" aria-label="{{ cat.category }} share">{{ share }}%</meter>
+                            </a>
+                        </li>
+                        {% endfor %}
+                    </ul>
                     {% else %}
                         <p class="profile-empty">No expenses yet. Start tracking!</p>
                     {% endif %}
@@ -211,7 +212,7 @@
         <div class="quick-actions">
             <h3 class="quick-actions-title">Quick Actions</h3>
             <div class="quick-actions-grid">
-                <a href="{{ url_for('budgets') }}" class="quick-action-card">
+                <a href="{{ url_for('budgets.budgets') }}" class="quick-action-card">
                     <div class="quick-action-icon" style="--qa-accent: var(--accent)">
                         <i data-lucide="piggy-bank"></i>
                     </div>
@@ -220,7 +221,7 @@
                         <p class="quick-action-desc">Set monthly spending limits and stay in control.</p>
                     </div>
                 </a>
-                <a href="{{ url_for('goals') }}" class="quick-action-card">
+                <a href="{{ url_for('goals.goals') }}" class="quick-action-card">
                     <div class="quick-action-icon" style="--qa-accent: var(--success)">
                         <i data-lucide="target"></i>
                     </div>
@@ -229,7 +230,7 @@
                         <p class="quick-action-desc">Save toward what matters with measurable goals.</p>
                     </div>
                 </a>
-                <a href="{{ url_for('reports') }}" class="quick-action-card">
+                <a href="{{ url_for('overview.reports') }}" class="quick-action-card">
                     <div class="quick-action-icon" style="--qa-accent: var(--accent-2)">
                         <i data-lucide="bar-chart-3"></i>
                     </div>
@@ -238,7 +239,7 @@
                         <p class="quick-action-desc">Dive deep into trends with detailed reporting.</p>
                     </div>
                 </a>
-                <a href="{{ url_for('insights') }}" class="quick-action-card">
+                <a href="{{ url_for('overview.insights') }}" class="quick-action-card">
                     <div class="quick-action-icon" style="--qa-accent: var(--bar-shopping)">
                         <i data-lucide="sparkles"></i>
                     </div>
@@ -256,6 +257,6 @@
 {% endblock %}
 
 {% block scripts %}
-<script>lucide.createIcons();</script>
+<script>window.lucide?.createIcons();</script>
 {% endblock %}
 

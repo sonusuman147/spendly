@@ -29,7 +29,7 @@
                 <i data-lucide="plus" width="18" height="18"></i>
                 Create Goal
             </button>
-            <a href="{{ url_for('goals_export') }}" class="btn-export" title="Download goals as CSV">
+            <a href="{{ url_for('goals.goals_export') }}" class="btn-export" title="Download goals as CSV">
                 <i data-lucide="download" width="18" height="18"></i>
                 Export
             </a>
@@ -45,7 +45,7 @@
     {% endwith %}
 
     <!-- ============ Filter Bar ============ -->
-    <form class="goals-filter-bar" id="goalFilterForm" method="GET" action="{{ url_for('goals') }}">
+    <form class="goals-filter-bar" id="goalFilterForm" method="GET" action="{{ url_for('goals.goals') }}">
         <div class="goals-filter-grid">
             <label class="gl-filter-field">
                 <span class="gl-filter-label">Status</span>
@@ -89,7 +89,7 @@
                 {% endif %}
             </span>
             <div class="goals-filter-actions">
-                <a href="{{ url_for('goals') }}" class="filter-reset-btn" id="goalFilterReset">
+                <a href="{{ url_for('goals.goals') }}" class="filter-reset-btn" id="goalFilterReset">
                     <i data-lucide="rotate-ccw" width="14" height="14"></i>
                     Reset
                 </a>
@@ -222,7 +222,7 @@
                     <div class="goal-empty-icon"><i data-lucide="flag" width="48" height="48"></i></div>
                     <h2 class="goal-empty-title">No goals match your filters</h2>
                     <p class="goal-empty-text">Try adjusting or clearing your filters to see all goals.</p>
-                    <a href="{{ url_for('goals') }}" class="btn-ghost">Reset filters</a>
+                    <a href="{{ url_for('goals.goals') }}" class="btn-ghost">Reset filters</a>
                 </div>
                 {% endif %}
             </div>
@@ -293,7 +293,7 @@
                                 <p class="quick-action-desc">Tune a goal to match your plans.</p>
                             </div>
                         </button>
-                        <a href="{{ url_for('goals_export') }}" class="quick-action-card">
+                        <a href="{{ url_for('goals.goals_export') }}" class="quick-action-card">
                             <div class="quick-action-icon" style="--qa-accent: var(--bar-health)">
                                 <i data-lucide="download"></i>
                             </div>
@@ -352,7 +352,8 @@
                 </button>
             </div>
             <div class="txn-modal-body">
-                <form method="POST" action="{{ url_for('add_goal') }}" id="goalForm">
+                <form method="POST" action="{{ url_for('goals.add_goal') }}" id="goalForm">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
                     <div class="gl-form-grid">
                         <label class="gl-filter-field gl-field-full">
                             <span class="gl-filter-label">Goal Name</span>
@@ -410,6 +411,7 @@
             <div class="txn-modal-body">
                 <p class="goal-funds-text" data-goal-funds-text>Add funds to your goal.</p>
                 <form method="POST" action="" id="goalFundsForm">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
                     <label class="gl-filter-field">
                         <span class="gl-filter-label">Amount (₹)</span>
                         <input type="number" name="amount" id="goalFundsAmount" class="filter-input" placeholder="1000" min="1" max="999999999" step="any" required>
@@ -436,6 +438,7 @@
             <div class="txn-modal-body">
                 <p class="goal-delete-text" data-goal-delete-text>Are you sure you want to delete this goal?</p>
                 <form method="POST" action="" id="goalDeleteForm">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
                     <div class="gl-modal-actions">
                         <button type="button" class="btn-export" data-modal-close>Cancel</button>
                         <button type="submit" class="btn-goal btn-goal-danger">Delete Goal</button>
@@ -461,14 +464,14 @@
     window.SPENDLY_GOALS = {
         goal: {{ goal | tojson }},
         urls: {
-            add: {{ url_for('add_goal') | tojson }},
-            edit: {{ url_for('edit_goal', goal_id=0) | tojson }},
-            delete: {{ url_for('delete_goal_view', goal_id=0) | tojson }},
-            funds: {{ url_for('add_goal_funds_view', goal_id=0) | tojson }},
-            export: {{ url_for('goals_export') | tojson }}
+            add: {{ url_for('goals.add_goal') | tojson }},
+            edit: {{ url_for('goals.edit_goal', goal_id=0) | tojson }},
+            delete: {{ url_for('goals.delete_goal_view', goal_id=0) | tojson }},
+            funds: {{ url_for('goals.add_goal_funds_view', goal_id=0) | tojson }},
+            export: {{ url_for('goals.goals_export') | tojson }}
         }
     };
 </script>
 <script src="{{ url_for('static', filename='js/goals.js') }}"></script>
-<script>lucide.createIcons();</script>
+<script>window.lucide?.createIcons();</script>
 {% endblock %}

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Cash flow · Spendly{% endblock %}
+{% block page_title %}Cash flow{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/finance.css') }}">{% endblock %}
+
+{% macro entry_fields(entry, date_field) %}
+<label>Description <input name="description" required maxlength="200" value="{{ entry.description if entry else '' }}"></label>
+<label>Amount (₹) <input name="amount" type="number" min="0.01" max="1000000000" step="0.01" required value="{{ '%.2f'|format(entry.amount_cents / 100) if entry else '' }}"></label>
+<label>{{ 'Next date' if date_field == 'next_date' else 'Date' }} <input name="date" type="date" required value="{{ entry[date_field] if entry else today }}"></label>
+<input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+{% endmacro %}
+
+{% macro rule_fields(rule) %}
+{{ entry_fields(rule, 'next_date') }}
+<label>Type
+    <select name="kind">
+        <option value="expense">Expense</option>
+        <option value="income" {% if rule and rule.kind == 'income' %}selected{% endif %}>Income</option>
+    </select>
+</label>
+<label>Category for expenses
+    <select name="category">
+        {% for item in categories %}
+        <option {% if rule and rule.category == item.name %}selected{% endif %}>{{ item.name }}</option>
+        {% endfor %}
+    </select>
+</label>
+<label>Frequency
+    <select name="frequency">
+        <option value="monthly">Monthly</option>
+        <option value="weekly" {% if rule and rule.frequency == 'weekly' %}selected{% endif %}>Weekly</option>
+    </select>
+</label>
+{% endmacro %}
+
+{% block content %}
+<section class="cash-flow">
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+    <p class="auth-{{ category }}" role="status">{{ message }}</p>
+    {% endfor %}
+    <div class="finance-grid">
+        <section class="finance-panel">
+            <h2>Income</h2>
+            <form class="finance-form" action="{{ url_for('finance.income_save') }}" method="post">
+                {{ entry_fields(none, 'date') }}
+                <button type="submit">Add income</button>
+            </form>
+            <h3>Income history</h3>
+            {% for entry in entries %}
+            <details>
+                <summary>{{ entry.description }} · ₹{{ '%.2f'|format(entry.amount_cents / 100) }} · {{ entry.date }}</summary>
+                <form class="finance-form" action="{{ url_for('finance.income_save', entry_id=entry.id) }}" method="post">
+                    {{ entry_fields(entry, 'date') }}
+                    <button type="submit">Save changes</button>
+                    <button class="finance-secondary" formaction="{{ url_for('finance.income_delete', entry_id=entry.id) }}" formnovalidate>Delete income</button>
+                </form>
+            </details>
+            {% else %}<p>No income recorded.</p>{% endfor %}
+            <nav aria-label="Income pages">
+                {% if page > 1 %}<a href="{{ url_for('finance.cash_flow', page=page - 1) }}">Previous</a>{% endif %}
+                {% if next_page %}<a href="{{ url_for('finance.cash_flow', page=next_page) }}">Next</a>{% endif %}
+            </nav>
+        </section>
+        <section class="finance-panel">
+            <h2>Recurring transactions</h2>
+            <form class="finance-form" action="{{ url_for('finance.recurring_save') }}" method="post">
+                {{ rule_fields(none) }}
+                <button type="submit">Add schedule</button>
+            </form>
+            <h3>Active schedules</h3>
+            {% for rule in rules %}
+            <details>
+                <summary>{{ rule.description }} · {{ rule.kind|capitalize }} · {{ rule.frequency }} · next {{ rule.next_date }}</summary>
+                <form class="finance-form" action="{{ url_for('finance.recurring_save', rule_id=rule.id) }}" method="post">
+                    {{ rule_fields(rule) }}
+                    <button type="submit">Save changes</button>
+                    <button class="finance-secondary" formaction="{{ url_for('finance.recurring_delete', rule_id=rule.id) }}" formnovalidate>Remove schedule</button>
+                </form>
+            </details>
+            {% else %}<p>No recurring transactions scheduled.</p>{% endfor %}
+            <form action="{{ url_for('finance.recurring_post') }}" method="post">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                {% if rules %}<button type="submit">Post due transactions to ledger</button>{% endif %}
+            </form>
+        </section>
+    </div>
+</section>
+{% endblock %}
