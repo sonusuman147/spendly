@@ -14,13 +14,14 @@
 
     {% set summary = goal.summary %}
     <section aria-labelledby="savings-overview">
-        <div class="savings-section-heading">
+        <div class="savings-section-heading savings-page-heading">
             <h2 id="savings-overview">Savings overview</h2>
-            {% if summary.total_goals %}
+            <div class="savings-actions">
             <a class="savings-button savings-primary" href="{{ url_for('goals.manage_goal', operation='create', **query_args) }}">
                 {{ savings_icon('plus') }}Create Goal
             </a>
-            {% endif %}
+            <a class="savings-button" href="{{ url_for('goals.goals_export', **query_args) }}">{{ savings_icon('download') }}Export</a>
+            </div>
         </div>
         <dl class="savings-summary">
             {% for label, icon, value in [
@@ -108,36 +109,35 @@
                 <a class="savings-button savings-primary" href="{{ url_for('goals.manage_goal', operation='create') }}">Create Goal</a>
             </div>
             {% endif %}
-            {% if summary.total_goals or goal.activity %}
-            <section class="savings-panel savings-history" aria-labelledby="goal-recent-activity">
-                <h2 id="goal-recent-activity">Recent Activity</h2>
-                {{ activity_list(goal.activity) }}
-            </section>
-            {% endif %}
         </section>
 
-        {% if summary.total_goals %}
         <aside class="savings-sidebar" aria-label="Goal tools and insights">
-            <section class="savings-panel">
-                <h2>Quick Actions</h2>
-                <div class="savings-quick">
-                    {% for op, label, icon in [("funds", "Add Funds", "wallet"), ("target", "Adjust Target", "sliders-horizontal")] %}
-                    <a href="{{ url_for('goals.manage_goal', operation=op, **query_args) }}">{{ savings_icon(icon) }}{{ label }}<span aria-hidden="true">→</span></a>
-                    {% endfor %}
-                    <a href="{{ url_for('goals.goals_export', **query_args) }}">{{ savings_icon('download') }}Export Report<span aria-hidden="true">↓</span></a>
-                </div>
-            </section>
             <section class="savings-panel">
                 <h2>Smart Insights</h2>
                 <ul class="savings-insights">
                     {% for insight in goal.insights %}
                     <li><span class="savings-icon" aria-hidden="true">{{ savings_icon(insight.icon) }}</span>
                         <div><strong>{{ insight.title }}</strong><p>{{ insight.text }}</p></div></li>
-                    {% endfor %}
+                    {% else %}<li class="savings-muted">Create a goal to see your insights.</li>{% endfor %}
                 </ul>
             </section>
+            <section class="savings-panel">
+                <h2>Quick Actions</h2>
+                <div class="savings-quick">
+                    <a href="{{ url_for('goals.manage_goal', operation='create', **query_args) }}">{{ savings_icon('plus') }}Create Goal<span aria-hidden="true">→</span></a>
+                    {% if summary.total_goals %}
+                    {% for op, label, icon in [("funds", "Add Funds", "wallet"), ("target", "Adjust Target", "sliders-horizontal")] %}
+                    <a href="{{ url_for('goals.manage_goal', operation=op, **query_args) }}">{{ savings_icon(icon) }}{{ label }}<span aria-hidden="true">→</span></a>
+                    {% endfor %}
+                    {% endif %}
+                    <a href="{{ url_for('goals.goals_export', **query_args) }}">{{ savings_icon('download') }}Export Report<span aria-hidden="true">↓</span></a>
+                </div>
+            </section>
+            <section class="savings-panel savings-history" aria-labelledby="goal-recent-activity">
+                <h2 id="goal-recent-activity">Recent Activity</h2>
+                {{ activity_list(goal.activity) }}
+            </section>
         </aside>
-        {% endif %}
     </div>
 </div>
 {% endblock %}

@@ -4,7 +4,7 @@
     padding: clamp(1rem, 3vw, 2.25rem);
     color: var(--ink);
     font-family: var(--font-body);
-    color-scheme: light;
+    min-width: 0;
 }
 
 body:has(#theme-dark:checked) .savings-page { color-scheme: dark; }
@@ -35,6 +35,8 @@ body:has(#theme-dark:checked) .savings-page { color-scheme: dark; }
 }
 
 .savings-section-heading { min-height: 2.5rem; margin-bottom: .8rem; }
+.savings-page-heading { align-items: flex-start; }
+.savings-page-heading .savings-actions { justify-content: flex-end; }
 
 .savings-summary {
     display: grid;
@@ -81,8 +83,7 @@ body:has(#theme-dark:checked) .savings-page { color-scheme: dark; }
     align-items: start;
 }
 
-.savings-history { margin-top: 1rem; }
-.savings-layout.savings-layout-empty { grid-template-columns: minmax(0, 1fr); }
+.savings-layout.savings-layout-empty { grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem); }
 
 .savings-sidebar, .savings-grid, .savings-narrow { display: grid; gap: 1rem; }
 .savings-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr)); }
@@ -94,7 +95,7 @@ body:has(#theme-dark:checked) .savings-page { color-scheme: dark; }
 
 .savings-filters {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     align-items: end;
     gap: .65rem;
     padding: .8rem;
@@ -123,6 +124,7 @@ body:has(#theme-dark:checked) .savings-page { color-scheme: dark; }
 }
 
 .savings-actions { display: flex; gap: .45rem; flex-wrap: wrap; align-items: center; }
+.savings-filters .savings-actions { grid-column: 1 / -1; justify-content: flex-end; }
 
 .savings-page .savings-button {
     display: inline-flex;
@@ -144,9 +146,9 @@ body:has(#theme-dark:checked) .savings-page { color-scheme: dark; }
 
 .savings-page .savings-button:hover { background: var(--paper); }
 .savings-page .savings-primary, .savings-page .savings-primary:hover {
-    color: var(--paper-card);
-    background: var(--ink);
-    border-color: var(--ink);
+    color: #fff;
+    background: var(--accent);
+    border-color: var(--accent);
 }
 .savings-page .savings-primary:hover { opacity: .85; }
 .savings-page .savings-danger { color: var(--danger); }
@@ -240,20 +242,21 @@ body:has(#theme-dark:checked) .savings-page { color-scheme: dark; }
 
 @media (max-width: 72rem) {
     .savings-layout { grid-template-columns: minmax(0, 1fr) minmax(14.5rem, 17rem); }
-    .savings-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .savings-filters .savings-actions { grid-column: 1 / -1; }
+    .savings-layout.savings-layout-empty { grid-template-columns: minmax(0, 1fr) minmax(14.5rem, 17rem); }
 }
 
 @media (max-width: 58rem) {
-    .savings-layout { grid-template-columns: minmax(0, 1fr); }
+    .savings-layout, .savings-layout.savings-layout-empty { grid-template-columns: minmax(0, 1fr); }
     .savings-sidebar { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); align-items: start; }
 }
 
 @media (max-width: 40rem) {
+    .savings-page-heading { flex-wrap: wrap; }
+    .savings-page-heading .savings-actions { justify-content: flex-start; width: 100%; }
     .savings-summary { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .55rem; }
     .savings-metric { grid-column: span 2; }
     .savings-metric:nth-last-child(-n+2) { grid-column: span 3; }
-    .savings-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .savings-filters .savings-actions { grid-column: auto; }
+    .savings-filters { grid-template-columns: minmax(0, 1fr); }
+    .savings-filters .savings-actions { grid-column: 1; justify-content: flex-start; }
     .savings-card-heading { align-items: start; }
 }
