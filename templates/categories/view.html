@@ -7,13 +7,13 @@
 {% block breadcrumb %}
 <span>Home</span>
 <span class="app-breadcrumb-sep">/</span>
-<a href="{{ url_for('categories.categories') }}" class="app-breadcrumb-link">Categories</a>
+<a href="{{ url_for('categories.categories', kind=category.kind) }}" class="app-breadcrumb-link">Categories</a>
 <span class="app-breadcrumb-sep">/</span>
 <span class="app-breadcrumb-current">{{ category.name }}</span>
 {% endblock %}
 
 {% block head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/categories.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/categories.css') }}?v=2">
 {% endblock %}
 
 {% block content %}
@@ -57,7 +57,7 @@
                 <div class="stat-icon-wrap"><i data-lucide="wallet" class="stat-icon"></i></div>
                 <span class="stat-change neutral">Spent</span>
             </div>
-            <div class="stat-label">Total Spent</div>
+            <div class="stat-label">{{ 'Total Income' if category.kind == 'income' else 'Total Spent' }}</div>
             <div class="stat-value">{{ currency_symbol }}{{ "%.2f"|format(category.total_spent) }}</div>
         </div>
         <div class="stat-card cat-stat-card">
@@ -65,7 +65,7 @@
                 <div class="stat-icon-wrap"><i data-lucide="calculator" class="stat-icon"></i></div>
                 <span class="stat-change neutral">Avg</span>
             </div>
-            <div class="stat-label">Average Expense</div>
+            <div class="stat-label">{{ 'Average Income' if category.kind == 'income' else 'Average Expense' }}</div>
             <div class="stat-value">{{ currency_symbol }}{{ "%.2f"|format(category.avg_expense) }}</div>
         </div>
     </div>
@@ -79,6 +79,7 @@
             </div>
         </div>
         <div class="cat-view-details">
+            <div class="cat-view-detail-row"><span class="cat-view-detail-label">Type</span><span class="cat-view-detail-value">{{ category.kind|capitalize }}</span></div>
             <div class="cat-view-detail-row">
                 <span class="cat-view-detail-label">Name</span>
                 <span class="cat-view-detail-value">{{ category.name }}</span>

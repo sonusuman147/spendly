@@ -51,6 +51,7 @@ def cash_flow():
         page=page,
         rules=recurring_rules(user_id),
         categories=get_user_categories(user_id),
+        income_categories=get_user_categories(user_id, "income"),
         today=date.today().isoformat(),
     )
 
@@ -62,10 +63,13 @@ def income_save(entry_id=None):
         return response
     try:
         cents, posted, description = parse_entry()
+        category = request.form.get("category", "Other Income")
+        if category not in {row["name"] for row in get_user_categories(session["user_id"], "income")}:
+            raise ValueError("Choose one of your income categories.")
     except ValueError as error:
         flash(str(error), "error")
     else:
-        if not save_income(session["user_id"], cents, posted.isoformat(), description, entry_id):
+        if not save_income(session["user_id"], cents, posted.isoformat(), description, entry_id, category):
             abort(404)
         flash("Income saved.", "success")
     return redirect(url_for("finance.cash_flow"))
@@ -92,10 +96,13 @@ def recurring_save(rule_id=None):
         kind = request.form.get("kind", "expense")
         if kind not in {"income", "expense"}:
             raise ValueError("Choose income or expense.")
-        category = request.form.get("category") if kind == "expense" else ""
+        category = (request.form.get("category") if kind == "expense"
+                    else request.form.get("income_category", "Other Income"))
         frequency = request.form.get("frequency")
         if kind == "expense" and category not in {row["name"] for row in get_user_categories(user_id)}:
             raise ValueError("Choose one of your expense categories.")
+        if kind == "income" and category not in {row["name"] for row in get_user_categories(user_id, "income")}:
+            raise ValueError("Choose one of your income categories.")
         if frequency not in {"weekly", "monthly"}:
             raise ValueError("Choose a weekly or monthly schedule.")
         if first_date < date.today() - timedelta(days=366):

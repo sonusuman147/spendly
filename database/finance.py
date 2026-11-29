@@ -12,9 +12,13 @@ def initialize_finance(cursor):
             user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
             date TEXT NOT NULL,
+            category TEXT NOT NULL DEFAULT 'Other Income',
             description TEXT NOT NULL
         )
     """)
+    columns = {row["name"] for row in cursor.execute("PRAGMA table_info(income)")}
+    if "category" not in columns:
+        cursor.execute("ALTER TABLE income ADD COLUMN category TEXT NOT NULL DEFAULT 'Other Income'")
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS recurring_transactions (
             id INTEGER PRIMARY KEY,
@@ -73,17 +77,17 @@ def income_total(user_id, start_date=None, end_date=None):
         ).fetchone()[0]
 
 
-def save_income(user_id, amount_cents, posted_date, description, entry_id=None):
+def save_income(user_id, amount_cents, posted_date, description, entry_id=None, category="Other Income"):
     with closing(get_db()) as db, db:
         if entry_id is None:
             db.execute(
-                "INSERT INTO income (user_id, amount_cents, date, description) VALUES (?, ?, ?, ?)",
-                (user_id, amount_cents, posted_date, description),
+                "INSERT INTO income (user_id, amount_cents, date, description, category) VALUES (?, ?, ?, ?, ?)",
+                (user_id, amount_cents, posted_date, description, category),
             )
             return True
         result = db.execute(
-            "UPDATE income SET amount_cents = ?, date = ?, description = ? WHERE id = ? AND user_id = ?",
-            (amount_cents, posted_date, description, entry_id, user_id),
+            "UPDATE income SET amount_cents = ?, date = ?, description = ?, category = ? WHERE id = ? AND user_id = ?",
+            (amount_cents, posted_date, description, category, entry_id, user_id),
         )
         return bool(result.rowcount)
 
@@ -154,9 +158,13 @@ def post_due_transactions(today, user_id=None, limit=250):
             owner = rule["user_id"]
             posted = rule["next_date"]
             if rule["kind"] == "income":
+                category = rule["category"] or "Other Income"
+                if not db.execute("SELECT 1 FROM categories WHERE user_id = ? AND name = ? AND kind = 'income'",
+                                  (owner, category)).fetchone():
+                    category = "Other Income"
                 db.execute(
-                    "INSERT INTO income (user_id, amount_cents, date, description) VALUES (?, ?, ?, ?)",
-                    (owner, rule["amount_cents"], posted, rule["description"]),
+                    "INSERT INTO income (user_id, amount_cents, date, description, category) VALUES (?, ?, ?, ?, ?)",
+                    (owner, rule["amount_cents"], posted, rule["description"], category),
                 )
             else:
                 post_scheduled_expense(db, rule)
@@ -172,7 +180,7 @@ def post_scheduled_expense(db, rule):
     owner = rule["user_id"]
     category = rule["category"]
     if not db.execute(
-        "SELECT 1 FROM categories WHERE user_id = ? AND name = ?", (owner, category)
+        "SELECT 1 FROM categories WHERE user_id = ? AND name = ? AND kind = 'expense'", (owner, category)
     ).fetchone():
         category = "Other"
     amount = rule["amount_cents"] / 100

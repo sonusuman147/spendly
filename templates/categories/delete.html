@@ -7,13 +7,13 @@
 {% block breadcrumb %}
 <span>Home</span>
 <span class="app-breadcrumb-sep">/</span>
-<a href="{{ url_for('categories.categories') }}" class="app-breadcrumb-link">Categories</a>
+<a href="{{ url_for('categories.categories', kind=category.kind) }}" class="app-breadcrumb-link">Categories</a>
 <span class="app-breadcrumb-sep">/</span>
 <span class="app-breadcrumb-current">Delete</span>
 {% endblock %}
 
 {% block head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/categories.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/categories.css') }}?v=2">
 {% endblock %}
 
 {% block content %}
@@ -37,7 +37,7 @@
                 <p>
                     This category is used by <strong>{{ category.transaction_count }}</strong> transaction{{ 's' if category.transaction_count != 1 else '' }}
                     (totalling <strong>{{ currency_symbol }}{{ "%.2f"|format(category.total_spent) }}</strong>).
-                    Deleting it will reassign those expenses to <strong>Other</strong>.
+                    Deleting it will reassign those {{ 'income entries to Other Income' if category.kind == 'income' else 'expenses to Other' }}.
                 </p>
             </div>
             {% endif %}
@@ -56,7 +56,7 @@
                     <span class="delete-detail-value">{{ category.transaction_count }}</span>
                 </div>
                 <div class="delete-detail-row">
-                    <span class="delete-detail-label">Total spent</span>
+                    <span class="delete-detail-label">{{ 'Total income' if category.kind == 'income' else 'Total spent' }}</span>
                     <span class="delete-detail-value">{{ currency_symbol }}{{ "%.2f"|format(category.total_spent) }}</span>
                 </div>
             </div>
@@ -66,7 +66,7 @@
                 {% if in_use %}
                 <label class="cat-confirm-row">
                     <input type="checkbox" name="confirm" value="yes" id="confirmDelete" class="txn-checkbox">
-                    <span>I understand my expenses will be reassigned to <strong>Other</strong>.</span>
+                    <span>I understand these transactions will be reassigned to <strong>{{ 'Other Income' if category.kind == 'income' else 'Other' }}</strong>.</span>
                 </label>
                 {% endif %}
 
@@ -75,7 +75,7 @@
                         <i data-lucide="trash-2" width="16" height="16"></i>
                         Yes, delete category
                     </button>
-                    <a href="{{ url_for('categories.categories') }}" class="btn-cancel">Cancel</a>
+                    <a href="{{ url_for('categories.categories', kind=category.kind) }}" class="btn-cancel">Cancel</a>
                 </div>
             </form>
         </div>
@@ -86,7 +86,7 @@
 
 {% block scripts %}
 {% if in_use %}
-<script src="{{ url_for('static', filename='js/categories.js') }}"></script>
+<script src="{{ url_for('static', filename='js/categories.js') }}?v=2"></script>
 {% endif %}
 {% endblock %}
 

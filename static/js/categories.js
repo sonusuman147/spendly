@@ -39,6 +39,7 @@
         /* ---------------------------------------------------------- */
         var colorGrid = document.getElementById("colorGrid");
         var colorInput = document.getElementById("colorInput");
+        var customColor = document.getElementById("customColor");
 
         if (colorGrid && colorInput) {
             colorGrid.addEventListener("click", function (event) {
@@ -46,10 +47,18 @@
                 if (!btn) return;
 
                 colorInput.value = btn.getAttribute("data-color");
+                if (customColor) customColor.value = colorInput.value;
 
                 var current = colorGrid.querySelector(".cat-color-option.is-selected");
                 if (current) current.classList.remove("is-selected");
                 btn.classList.add("is-selected");
+            });
+        }
+        if (customColor && colorInput) {
+            customColor.addEventListener("input", function () {
+                colorInput.value = customColor.value;
+                var selected = colorGrid && colorGrid.querySelector(".cat-color-option.is-selected");
+                if (selected) selected.classList.remove("is-selected");
             });
         }
 
